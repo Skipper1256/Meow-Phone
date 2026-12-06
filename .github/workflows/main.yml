@@ -1,0 +1,217 @@
+name: Build Meow Phone (beta)
+
+# Works two ways: push this folder as the repo, or upload the project .zip to an empty repo (it gets unzipped first).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the project
+        shell: bash
+        run: |
+          # Uses the NEWEST project zip in the repo (by the dates inside it), unpacked into _src, so an older zip
+          # or an old unpacked copy can't be picked by mistake. Without a zip, uses the folders in the repo.
+          "$(command -v python || command -v python3)" - <<'PY'
+          import glob, os, zipfile
+          zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith(("_src", ".git"))]
+          def info(z):
+              try:
+                  zf = zipfile.ZipFile(z); names = zf.namelist()
+                  return (max(i.date_time for i in zf.infolist() if not i.is_dir()), z) if any(n.endswith("agent/meowphone_agent.py") for n in names) else None
+              except Exception: return None
+          found = sorted(filter(None, map(info, zips)), reverse=True)
+          for d, z in found: print("project zip:", z, "newest file", "%04d-%02d-%02d %02d:%02d" % d[:5])
+          base = "."
+          if found:
+              zipfile.ZipFile(found[0][1]).extractall("_src"); base = "_src"; print("using", found[0][1])
+          agents = [a for a in glob.glob(os.path.join(base, "**", "agent", "meowphone_agent.py"), recursive=True) if "/.git/" not in a.replace("\\", "/")]
+          if not agents: raise SystemExit("meowphone_agent.py not found: upload the Meow Phone zip to the repo, or push the project folders")
+          root = os.path.abspath(os.path.dirname(os.path.dirname(sorted(agents, key=len)[0])))
+          print("project folder:", root)
+          print("nightscreen folder:", "yes" if os.path.isdir(os.path.join(root, "nightscreen")) else "NO (old zip?)")
+          with open(os.environ["GITHUB_ENV"], "a") as f: f.write("ROOT=%s\nAGENT_DIR=%s\n" % (root, os.path.join(root, "agent")))
+          PY
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Signing key from GitHub Secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # The key never goes in the repo. Without these secrets the app is signed with a throwaway debug key
+          # (works, but phones must uninstall the old app before installing each new build).
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            {
+              echo "MEOW_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore"
+              echo "MEOW_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "MEOW_KEY_ALIAS=$KEY_ALIAS"
+              echo "MEOW_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            } >> "$GITHUB_ENV"
+            echo "Signing with the key from the repo's secrets"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_B64 secret: the APK is signed with a throwaway debug key (see README)"
+          fi
+      - name: Build APK
+        run: |
+          cp "$ROOT/agent/ui/index.html" "$ROOT/android/app/src/main/assets/index.html"
+          cd "$ROOT/android"
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/MeowPhone.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: MeowPhone.apk
+
+  windows-agent:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Find the project
+        shell: bash
+        run: |
+          # Uses the NEWEST project zip in the repo (by the dates inside it), unpacked into _src, so an older zip
+          # or an old unpacked copy can't be picked by mistake. Without a zip, uses the folders in the repo.
+          "$(command -v python || command -v python3)" - <<'PY'
+          import glob, os, zipfile
+          zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith(("_src", ".git"))]
+          def info(z):
+              try:
+                  zf = zipfile.ZipFile(z); names = zf.namelist()
+                  return (max(i.date_time for i in zf.infolist() if not i.is_dir()), z) if any(n.endswith("agent/meowphone_agent.py") for n in names) else None
+              except Exception: return None
+          found = sorted(filter(None, map(info, zips)), reverse=True)
+          for d, z in found: print("project zip:", z, "newest file", "%04d-%02d-%02d %02d:%02d" % d[:5])
+          base = "."
+          if found:
+              zipfile.ZipFile(found[0][1]).extractall("_src"); base = "_src"; print("using", found[0][1])
+          agents = [a for a in glob.glob(os.path.join(base, "**", "agent", "meowphone_agent.py"), recursive=True) if "/.git/" not in a.replace("\\", "/")]
+          if not agents: raise SystemExit("meowphone_agent.py not found: upload the Meow Phone zip to the repo, or push the project folders")
+          root = os.path.abspath(os.path.dirname(os.path.dirname(sorted(agents, key=len)[0])))
+          print("project folder:", root)
+          print("nightscreen folder:", "yes" if os.path.isdir(os.path.join(root, "nightscreen")) else "NO (old zip?)")
+          with open(os.environ["GITHUB_ENV"], "a") as f: f.write("ROOT=%s\nAGENT_DIR=%s\n" % (root, os.path.join(root, "agent")))
+          PY
+      - name: Build meow-phone-agent.exe
+        shell: pwsh
+        run: |
+          "${{ github.run_number }}" | Out-File -FilePath "$env:AGENT_DIR\build.txt" -Encoding ascii -NoNewline
+          "${{ github.repository }}" | Out-File -FilePath "$env:AGENT_DIR\repo.txt" -Encoding ascii -NoNewline
+          pip install pyinstaller paho-mqtt pillow pystray qrcode hidapi tzdata
+          pyinstaller --onefile --name meow-phone-agent --icon "$env:AGENT_DIR\ui\icon.png" --add-data "$env:AGENT_DIR\ui;ui" --add-data "$env:AGENT_DIR\build.txt;." --add-data "$env:AGENT_DIR\repo.txt;." --hidden-import pystray._win32 --hidden-import hid "$env:AGENT_DIR\meowphone_agent.py"
+          Copy-Item dist\meow-phone-agent.exe meow-phone-agent.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: meow-phone-agent.exe
+
+  release:
+    needs: [android, windows-agent]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the project
+        shell: bash
+        run: |
+          # Uses the NEWEST project zip in the repo (by the dates inside it), unpacked into _src, so an older zip
+          # or an old unpacked copy can't be picked by mistake. Without a zip, uses the folders in the repo.
+          "$(command -v python || command -v python3)" - <<'PY'
+          import glob, os, zipfile
+          zips = [z for z in glob.glob("**/*.zip", recursive=True) if not z.startswith(("_src", ".git"))]
+          def info(z):
+              try:
+                  zf = zipfile.ZipFile(z); names = zf.namelist()
+                  return (max(i.date_time for i in zf.infolist() if not i.is_dir()), z) if any(n.endswith("agent/meowphone_agent.py") for n in names) else None
+              except Exception: return None
+          found = sorted(filter(None, map(info, zips)), reverse=True)
+          for d, z in found: print("project zip:", z, "newest file", "%04d-%02d-%02d %02d:%02d" % d[:5])
+          base = "."
+          if found:
+              zipfile.ZipFile(found[0][1]).extractall("_src"); base = "_src"; print("using", found[0][1])
+          agents = [a for a in glob.glob(os.path.join(base, "**", "agent", "meowphone_agent.py"), recursive=True) if "/.git/" not in a.replace("\\", "/")]
+          if not agents: raise SystemExit("meowphone_agent.py not found: upload the Meow Phone zip to the repo, or push the project folders")
+          root = os.path.abspath(os.path.dirname(os.path.dirname(sorted(agents, key=len)[0])))
+          print("project folder:", root)
+          print("nightscreen folder:", "yes" if os.path.isdir(os.path.join(root, "nightscreen")) else "NO (old zip?)")
+          with open(os.environ["GITHUB_ENV"], "a") as f: f.write("ROOT=%s\nAGENT_DIR=%s\n" % (root, os.path.join(root, "agent")))
+          PY
+      - name: Package the agent for Linux
+        run: |
+          D="$AGENT_DIR"
+          echo -n "${{ github.run_number }}" > "$D/build.txt"
+          echo -n "${{ github.repository }}" > "$D/repo.txt"
+          mkdir -p out/meow-phone-agent && cp -r "$D/meowphone_agent.py" "$D/ui" "$D/config.example.json" "$D/build.txt" "$D/repo.txt" out/meow-phone-agent/
+          cp "$D/windows/install-autostart.ps1" .
+          (cd out && zip -qr ../meow-phone-agent-linux.zip meow-phone-agent)
+          [ -d "$ROOT/collector" ] && cp "$ROOT/collector/meowphone_collector.py" . || true
+          # NightScreen (screens off when you're away; the agent can mine only then)
+          # NightScreen, two packages that differ only in the installer: nightscreen.zip can download ControlMyMonitor (asks first),
+          # nightscreen-no-download.zip has install-nightscreen-no-download.ps1, which never downloads anything
+          R="$ROOT"
+          if [ -d "$R/nightscreen" ]; then
+            ls -la "$R/nightscreen"
+            for v in download offline; do
+              rm -rf "ns-$v" && mkdir -p "ns-$v" && cp -r "$R/nightscreen" "ns-$v/nightscreen"
+              rm -rf "ns-$v/nightscreen/ControlMyMonitor" "ns-$v/nightscreen/nightscreen.settings.ps1"
+              I="ns-$v/nightscreen/install-nightscreen.ps1"
+              if [ "$v" = download ]; then sed -i '/# [<>][<>][<>] DOWNLOAD/d; /^# OFFLINE: /d' "$I"; rm -f "ns-$v/nightscreen/install-nightscreen-no-download.ps1"
+              else
+                if [ ! -f "ns-$v/nightscreen/install-nightscreen-no-download.ps1" ]; then sed '/# >>> DOWNLOAD/,/# <<< DOWNLOAD/d; s/^# OFFLINE: //' "$I" > "ns-$v/nightscreen/install-nightscreen-no-download.ps1"; fi
+                rm -f "$I"
+              fi
+            done
+            (cd ns-download && zip -qr "$GITHUB_WORKSPACE/nightscreen.zip" nightscreen)
+            (cd ns-offline && zip -qr "$GITHUB_WORKSPACE/nightscreen-no-download.zip" nightscreen)
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: beta-${{ github.run_number }}
+          name: Meow Phone beta ${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          body: |
+            **Beta.** So far this has only been tested on **Windows 11 with an RTX 4070 Super running meowpowminer, with just a locked core clock** (no offsets, no memory clock). Other GPUs, AMD cards, SRBMiner, Linux and the optional extras may work but are untested. Please report problems in Issues.
+
+            **Before you start: add a Windows Security exclusion for the folder with the agent and your miner.** Antivirus flags crypto miners (and sometimes the agent that starts them) and quietly deletes or blocks them. Windows Security > Virus & threat protection > Manage settings > Exclusions > Add an exclusion > Folder. See the README.
+
+            **Privacy:** everything (settings, earnings, overclock results) stays on your PC. Nothing about you or your rig is sent anywhere by default. Sharing overclock results and every alert service are off until you set them up under Settings (sharing is under Settings > Advanced).
+
+            | File | What it is |
+            |---|---|
+            | `MeowPhone.apk` | The phone app (Android 8+). Install it, then scan the QR code the agent shows. |
+            | `meow-phone-agent.exe` | The agent for the Windows mining PC. Run it as Administrator if you want GPU tuning. |
+            | `meow-phone-agent-linux.zip` | The agent for Linux (`python3 meowphone_agent.py`). Optional extras: `pip install paho-mqtt qrcode hidapi`. |
+            | `install-autostart.ps1` | Optional: starts the agent at log on (run once as Administrator, next to the exe). |
+            | `nightscreen.zip` | Optional: turns the screens off when you leave so the rig can mine only then. Its installer offers to download NirSoft ControlMyMonitor. |
+            | `nightscreen-no-download.zip` | The same, with an installer that never downloads anything. |
+            | `meowphone_collector.py` | Optional: your own server for collecting overclock results (see README). |
+
+            Full setup guide and every setting explained: see README.md in the repository.
+          files: |
+            MeowPhone.apk
+            meow-phone-agent.exe
+            meow-phone-agent-linux.zip
+            install-autostart.ps1
+            nightscreen.zip
+            nightscreen-no-download.zip
+            meowphone_collector.py
