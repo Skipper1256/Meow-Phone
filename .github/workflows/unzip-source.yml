@@ -1,0 +1,28 @@
+name: Unzip source into the repo (run once)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack Meow-Phone.zip into the repo
+        run: |
+          set -e
+          if [ ! -f Meow-Phone.zip ]; then echo "Meow-Phone.zip not found, nothing to do"; exit 0; fi
+          rm -rf /tmp/src && mkdir /tmp/src
+          unzip -q Meow-Phone.zip -d /tmp/src
+          TOP="$(find /tmp/src -mindepth 1 -maxdepth 1 -type d | head -n1)"
+          [ -f "$TOP/agent/meowphone_agent.py" ] || { echo "Unexpected zip layout"; exit 1; }
+          cp -a "$TOP"/. .
+          git rm -q Meow-Phone.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Unpack the source from Meow-Phone.zip so it can be read on GitHub"
+          git push
