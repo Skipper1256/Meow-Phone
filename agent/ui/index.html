@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#c2410c">
+<title>Meow Phone</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a rig's control panel at night: calm, exact, alarms only when they matter.
+   IDEA: an instrument cluster: one big live gauge (hashrate), dials for heat and water, a ledger for coins.
+   PICTURE: the hashrate readout with its live trace, plus the cooling loop strip (coolant, flow, pump).
+   COLOUR and TYPE: orange band and accents, warm neutral panels, red for stop and alarms; Archivo headings, Inter body.
+   LAYOUT: phone first: status, big control, gauges, earnings, GPU, cooling, charts, logs; two columns above 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#f6f1ed,#120d0a);--panel:light-dark(#fff,#1d1612);--ink:light-dark(#1f140d,#f2e9e3);--mute:light-dark(#6e5e54,#b09d91);
+--line:light-dark(#e8ddd5,#352920);--band:#c2410c;--pine:light-dark(#c2410c,#fb923c);--hot:#dc2626;--ok:light-dark(#0a7d4f,#41d39a);--warn:light-dark(#b45309,#fbbf24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big,.btn{font-family:Archivo,system-ui,sans-serif}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--band);color:#fff4ec;padding:16px max(4vw,14px) 70px}
+.top .row{max-width:1180px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.top h1{margin:0;font-size:21px;font-weight:800;letter-spacing:.2px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;background:#ffffff1a;font-size:13px;font-weight:600}
+.pill i{width:8px;height:8px;border-radius:50%;background:#ffffff99}
+.pill.mining i{background:#41d39a;box-shadow:0 0 0 3px #41d39a33}.pill.safety i{background:var(--hot)}.pill.waiting i{background:#fbbf24}
+.ghost{background:transparent;border:1px solid #ffffff3a;color:inherit;border-radius:10px;min-height:44px;min-width:44px;padding:0 12px;font:600 14px Inter,sans-serif;cursor:pointer}
+.sub{font-size:13px;color:#ffe0cc;margin-top:2px}
+.pages{justify-content:flex-start!important;gap:6px!important;margin-top:12px!important}
+.pages button{min-height:38px;border-radius:99px;border:1px solid #ffffff3a;background:transparent;color:#fff4ec;padding:0 16px;font:600 14px Inter,sans-serif;cursor:pointer}
+.pages button[aria-selected=true]{background:#fff4ec;color:#7c2d12;border-color:#fff4ec}
+.ocwarn{color:var(--hot)!important;font-weight:600}
+
+</style>
+<header class="top">
+  <div class="row">
+    <div><h1><span id="rigName">Meow Phone</span> <span class="pill" style="font-size:11px;vertical-align:middle;font-family:Inter,sans-serif" title="Beta: tested on one Windows 11 rig so far">BETA</span></h1><div class="sub"><span class="pill" id="pill"><i></i><span id="statusTxt">connecting…</span></span> <span id="reason"></span></div></div>
+    <button class="ghost" id="openSettings" type="button" aria-label="Settings">Settings</button>
+  </div>
+  <div class="row pages" role="tablist" aria-label="Pages"><button type="button" role="tab" id="pgDash" aria-selected="true">Dashboard</button><button type="button" role="tab" id="pgTune" aria-selected="false">GPU tuning</button></div>
+</header>
+
+<style>
+.wrap{max-width:1180px;margin:-54px auto 0;padding:0 max(4vw,14px) 40px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}.span2{grid-column:1/-1}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
+.card h2{margin:0 0 10px;font-size:16px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card h2 small{font:500 13px Inter,sans-serif;color:var(--mute)}
+.alarm{background:var(--hot);color:#fff;border-radius:16px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.alarm b{font-family:Archivo,sans-serif}
+.alarm button{background:#fff;color:#7a1a0a;border:0;border-radius:10px;min-height:44px;padding:0 14px;font:700 14px Inter,sans-serif;cursor:pointer}
+.conn{border:1px dashed var(--line)}
+.rigbar{display:flex;gap:8px;overflow-x:auto;padding:2px 0}
+.rigbar button{flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:52px;min-width:120px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 12px;font:600 14px Inter,sans-serif;cursor:pointer;text-align:left}
+.rigbar button small{font:500 12px Inter,sans-serif;color:var(--mute)}.rigbar button[aria-current=true]{border:2px solid var(--pine)}
+.rigbar .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--line);margin-right:6px}.rigbar .dot.on{background:var(--ok)}.rigbar .dot.bad{background:var(--hot)}
+</style>
+<main class="wrap" id="dashPage">
+  <nav class="rigbar span2" id="rigBar" hidden aria-label="Your rigs"></nav>
+  <div class="alarm span2" id="alarm" hidden role="alert"><div><b>Safety cutoff</b><div id="alarmWhy"></div></div><button id="safetyReset" type="button">Reset</button></div>
+  <section class="card conn span2" id="connCard" hidden>
+    <h2>Connect to your rig</h2>
+    <p style="margin:0 0 10px;color:var(--mute)">Run the Meow Phone agent on the mining PC. It prints the dashboard address and an access token when it starts.</p>
+    <div class="f2"><label>Agent address<input id="cUrl" placeholder="http://192.168.1.50:8787" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+    <label>Access token<input id="cTok" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn go" id="cSave" type="button">Connect</button>
+    <button class="btn alt" id="cScan" type="button" hidden>Scan QR code</button></div> <p id="cMsg" class="mute" style="margin:8px 0 0"></p>
+    <p class="mute" style="margin:8px 0 0">Tip: the agent shows a pairing QR code in its window (or tray icon → Pair a phone). Scanning it fills both boxes. You can also paste the pairing link into the address box.</p>
+  </section>
+
+<style>
+.hero .big{font-size:clamp(46px,14vw,72px);font-weight:800;line-height:1;margin:2px 0}
+.hero .big small{font-size:.38em;font-weight:700;color:var(--mute);margin-left:4px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.stats div{border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.stats span{display:block;font-size:12px;color:var(--mute)}.stats b{font:700 17px Archivo,sans-serif}
+.ctl{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:8px}
+.btn{min-height:52px;border-radius:14px;border:0;font-weight:700;font-size:16px;cursor:pointer;padding:0 14px}
+.btn.go{background:var(--pine);color:light-dark(#fff,#2a1205)}.btn.stop{background:var(--hot);color:#fff}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.alt[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
+.btn:focus-visible,.ghost:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.btn:disabled{opacity:.5;cursor:default}
+.fig{position:relative;height:150px;margin-top:12px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:11px Inter,sans-serif;fill:var(--mute)}
+.tabs{display:flex;gap:6px}.tabs button{min-height:32px;min-width:44px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--mute);font:600 12px Inter,sans-serif;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--pine);color:light-dark(#fff,#2a1205);border-color:transparent}
+</style>
+  <section class="card hero">
+    <h2>Hashrate <small id="minerType"></small></h2>
+    <div class="big num" id="hr">–<small>MH/s</small></div>
+    <div class="stats">
+      <div><span>Uptime</span><b class="num" id="up">–</b></div>
+      <div><span>Shares</span><b class="num" id="shares">–</b></div>
+      <div><span>Efficiency</span><b class="num" id="eff">–</b></div>
+    </div>
+    <div class="ctl">
+      <button class="btn go" id="startStop" type="button">Start mining</button>
+      <button class="btn alt" id="modeManual" type="button" aria-pressed="true">Manual</button>
+      <button class="btn alt" id="modeAuto" type="button" aria-pressed="false">Auto</button>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px">
+      <div class="tabs" role="group" aria-label="Chart range"><button data-h="1" aria-pressed="true">1 h</button><button data-h="6">6 h</button><button data-h="24">24 h</button></div>
+      <button class="ghost" id="restart" type="button" style="color:var(--ink);border-color:var(--line);min-height:36px">Restart miner</button>
+    </div>
+    <div class="fig"><svg id="chHr" role="img" aria-label="Hashrate over time"></svg></div>
+  </section>
+
+<style>
+.ledger{display:grid;gap:2px}
+.ledger p{margin:0;display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}
+.ledger p:last-child{border-bottom:0}.ledger span:first-child{color:var(--mute)}
+.ledger p>:last-child{white-space:normal;text-align:right;overflow-wrap:anywhere}.ledger p>:first-child{flex:none;max-width:55%}
+.netbig{font:800 34px Archivo,sans-serif;margin:0 0 6px}.pos{color:var(--ok)}.neg{color:var(--hot)}
+.note{font-size:12px;color:var(--mute);margin:8px 0 0}
+.coinrow{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}.coinrow span{border:1px solid var(--line);border-radius:99px;padding:3px 10px;font-size:13px}
+.subh{margin:14px 0 2px;font-size:13px;color:var(--mute);font-weight:600}
+.asic{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px}
+.asic header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.asic header b{font:700 16px Archivo,sans-serif}
+.asic .mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
+.asic .mini div{font-size:12px;color:var(--mute)}.asic .mini b{display:block;color:var(--ink);font:700 15px Archivo,sans-serif}
+.asic .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.asic .acts button{min-height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:0 12px;font:600 13px Inter,sans-serif;cursor:pointer}
+.off{color:var(--hot)}
+</style>
+  <section class="card">
+    <h2>Earnings <small id="econNote"></small></h2>
+    <div class="netbig num" id="totNet">–</div>
+    <div class="coinrow" id="coinRow"></div>
+    <h3 class="subh" id="gpuEconH">GPU (MeowPow)</h3>
+    <div class="num" id="netDay" style="font:700 18px Archivo,sans-serif;margin-bottom:4px">–</div>
+    <div class="ledger">
+      <p><span>MEWC per day</span><b class="num" id="mewcDay">–</b></p>
+      <p><span>Revenue per day</span><span class="num" id="revDay">–</span></p>
+      <p><span id="powLbl">Power per day</span><span class="num" id="costDay">–</span></p>
+      <p><span>Electricity now</span><span class="num" id="rateNow">–</span></p>
+      <p><span>MEWC price</span><span class="num" id="price">–</span></p>
+      <p><span>Solo: blocks found</span><b class="num" id="blocks">–</b></p>
+      <p><span>Solo: MEWC earned</span><span class="num" id="earned">–</span></p>
+      <p><span>Solo: average time per block</span><span class="num" id="perBlock">–</span></p>
+      <p id="poolRow" hidden><span>Pool balance / paid</span><span class="num" id="poolBal">–</span></p>
+    </div>
+    <p class="note" id="estNote"></p>
+  </section>
+
+<style>
+.gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(min-width:520px){.gauges{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.g{border:1px solid var(--line);border-radius:12px;padding:10px}
+.g span{display:block;font-size:12px;color:var(--mute)}.g b{font:700 20px Archivo,sans-serif}
+.g .bar{height:5px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}.g .bar i{display:block;height:100%;background:var(--pine)}
+.g.hot .bar i{background:var(--hot)}.g.hot b{color:var(--hot)}
+.prof{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.prof button{min-height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:0 12px;font:600 13px Inter,sans-serif;cursor:pointer}
+.prof button[aria-pressed=true]{background:var(--pine);color:light-dark(#fff,#2a1205);border-color:transparent}
+.gl{margin-top:12px;display:grid;gap:8px}.gl .gr{border:1px solid var(--line);border-radius:12px;padding:10px}
+.gl .gr header{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.gl .gr header b{font:700 15px Archivo,sans-serif}
+.gl .gr .m{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0;font-size:12px;color:var(--mute)}.gl .gr .m b{display:block;color:var(--ink);font:700 15px Archivo,sans-serif}
+.gl select{min-height:40px;font-size:14px}.dag-ok{color:var(--ok)}.dag-tight{color:var(--warn)}.dag-short{color:var(--hot)}
+.tbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}.tbl th{font-weight:600;color:var(--mute);text-align:right;padding:5px 4px;border-bottom:1px solid var(--line)}
+.tbl td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}.tbl th:first-child,.tbl td:first-child{text-align:left}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.btnrow button,.sbtn{min-height:44px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:0 14px;font:600 14px Inter,sans-serif;cursor:pointer}
+.sbtn.warnb{border-color:var(--hot);color:var(--hot)}
+</style>
+  <section class="card">
+    <h2>GPU <small id="gpuName"></small></h2>
+    <div class="gauges" id="gpuG"></div>
+    <div id="gpuList"></div>
+    <div class="prof" id="profiles" role="group" aria-label="Tuning profile"></div>
+    <p class="note" id="dagNote"></p>
+    <p class="note" id="gpuNote"></p>
+    <div id="ocNotes"></div>
+  </section>
+
+  <section class="card" id="asicCard" hidden>
+    <h2>ASIC earnings <small>estimate</small></h2>
+    <div id="asicList"></div>
+    <p class="note" id="asicNote">From the hashrate and watts in Settings. Scrypt: merged LTC + DOGE + MEWC. SHA-256: paid in MEWC via zpool.</p>
+  </section>
+
+  <section class="card" id="soloCard">
+    <h2>Solo node &amp; stratum <small id="soloTarget"></small></h2>
+    <div class="ledger">
+      <p><span>Mining to</span><span id="soloWhy">–</span></p>
+      <p><span>State</span><b id="soloState">–</b></p>
+      <p id="syncRow"><span>Node sync</span><span class="num" id="soloSync">–</span></p>
+      <p><span>Blocks / headers</span><span class="num" id="soloBlocks">–</span></p>
+      <p><span>Peers</span><span class="num" id="soloPeers">–</span></p>
+      <p><span>Node</span><span id="soloNode">–</span></p>
+      <p id="stratRow"><span>Stratum</span><span id="soloStrat">–</span></p>
+      <p id="hlRow"><span>Health</span><b id="soloHealth">–</b></p>
+      <p id="tipRow"><span>Last block</span><span class="num" id="soloTip">–</span></p>
+      <p id="diskRow"><span>Disk free (blockchain drive)</span><span class="num" id="soloDisk">–</span></p>
+    </div>
+    <div class="g" style="margin-top:8px" id="syncBarBox"><div class="bar"><i id="syncBar" style="width:0"></i></div></div>
+  </section>
+
+  <section class="card">
+    <h2>Cooling <small id="coolSrc"></small></h2>
+    <div class="gauges" id="coolG"></div>
+    <div class="ledger" id="sensorList" style="margin-top:10px"></div>
+    <p class="note" id="coolNote"></p>
+  </section>
+
+  <section class="card span2">
+    <h2>History <small>power · GPU · coolant</small></h2>
+    <div class="fig"><svg id="chMulti" role="img" aria-label="Power and temperatures over time"></svg></div>
+    <div class="note" id="legend"></div>
+  </section>
+
+<style>
+.logbox{background:light-dark(#faf6f3,#0f0b08);border:1px solid var(--line);border-radius:12px;padding:10px;max-height:260px;overflow:auto;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.ev{font-size:13px}.ev p{margin:0;padding:5px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}.ev time{color:var(--mute);flex:none}
+.ev .warn{color:var(--warn)}.ev .error{color:var(--hot)}
+details summary{cursor:pointer;min-height:36px;font-weight:600}
+</style>
+  <section class="card">
+    <h2>Network <small id="netSrc"></small></h2>
+    <div class="ledger">
+      <p><span>Network hashrate</span><span class="num" id="nHash">–</span></p>
+      <p><span>Your share</span><span class="num" id="nShare">–</span></p>
+      <p><span>Difficulty</span><span class="num" id="nDiff">–</span></p>
+      <p><span>Block height</span><span class="num" id="nHeight">–</span></p>
+      <p><span>Pool</span><span id="nPool" style="overflow-wrap:anywhere;text-align:right">–</span></p>
+    </div>
+  </section>
+
+  <section class="card span2" id="ledgerCard">
+    <h2>Earnings log <small id="ledgerCur"></small></h2>
+    <div style="overflow-x:auto"><table class="tbl" id="ledgerTbl"></table></div>
+    <div class="btnrow"><button type="button" id="csvBtn">Download CSV</button><span class="mute" id="csvMsg" style="align-self:center"></span></div>
+    <p class="note">Estimated MEWC is what your hashrate earns on average; blocks found are the real solo rewards from your node's wallet. Power cost uses your electricity plan.</p>
+  </section>
+
+  <section class="card">
+    <h2>Activity</h2>
+    <div class="ev" id="events"></div>
+    <details style="margin-top:10px"><summary>Program output</summary>
+      <div class="tabs" role="group" aria-label="Log" style="margin:6px 0" id="logTabs"><button data-l="miner" aria-pressed="true">Miner</button><button data-l="node">Node</button><button data-l="stratum">Stratum</button></div>
+      <div class="logbox" id="mlog"></div></details>
+  </section>
+</main>
+
+<style>
+.tune .find{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end}
+@media(max-width:560px){.tune .find{grid-template-columns:minmax(0,1fr)}}
+.tuneset{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.tuneset header{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.tag{display:inline-block;border-radius:99px;padding:1px 8px;font-size:12px;font-weight:600;background:var(--pine);color:light-dark(#fff,#2a1205);margin-left:4px}
+.tag.alt{background:transparent;border:1px solid var(--line);color:var(--mute)}
+.ocg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:8px 0}
+@media(max-width:560px){.ocg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.ocg div{border:1px solid var(--line);border-radius:10px;padding:6px 8px;font-size:12px;color:var(--mute)}.ocg b{display:block;color:var(--ink);font:700 15px Archivo,sans-serif}
+.ocg .skip b{color:var(--mute);text-decoration:line-through}
+pre.cfg{margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font:13px ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.cbtns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.cbtns button{min-height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:0 12px;font:600 13px Inter,sans-serif;cursor:pointer}
+.cbtns button.go{background:var(--pine);border-color:transparent;color:light-dark(#fff,#2a1205)}
+</style>
+<main class="wrap tune" id="tunePage" hidden>
+  <section class="card span2">
+    <h2>GPU tuning</h2><p class="note" id="tuSrc" style="margin:-6px 0 8px"></p>
+    <p class="mute" style="margin:0 0 10px">MEWC (MeowPow) hashrates and overclocks for a GPU: hashrate.no first, WhatToMine when hashrate.no doesn't list MEWC for the card, plus your collector server. Profit is worked out the same way for every row, from the live MEWC price and your electricity price. Copy a tune as a profile line for Settings → GPU → profiles, or add it straight to this rig.</p>
+    <div class="find"><label>This rig's GPU<select id="tuGpu"></select></label><label>Or another GPU<input id="tuOther" placeholder="e.g. RTX 3060 Ti" autocomplete="off"></label>
+      <button class="btn go" id="tuGo" type="button" style="min-height:44px">Look up</button></div>
+    <div class="btnrow"><button type="button" id="tuRefresh">Refresh from the sites</button><button type="button" id="tuSort" data-s="profit">Sort tunes: profit</button></div>
+    <p class="mute" id="tuMsg"></p><div id="tuErr"></div>
+  </section>
+  <section class="card span2" id="tuMewcCard" hidden><h2>MEWC on this GPU <small id="tuMewcSub"></small></h2>
+    <div style="overflow-x:auto"><table class="tbl" id="tuRows" style="font-size:12px"></table></div><p class="note" id="tuRowNote"></p></section>
+  <section class="card span2" id="tuTuneCard" hidden><h2>MEWC overclocks <small id="tuCount"></small></h2><div id="tuTunes"></div></section>
+  <section class="card span2" id="ocCard"><h2>Your results <small id="ocSub">measured on this rig</small></h2>
+    <p class="mute" style="margin:0">The agent records how each overclock really runs here (after the miner's warm-up): average hashrate, power, real clocks, rejected shares and crashes. Stored on the PC only.</p>
+    <input id="ocSearch" placeholder="Search: 4070 brand:asus hr>30 power<200 temp<70 memtemp<90 miner:srb date>=2026-12-01 -crash" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin-top:10px">
+    <p class="note" style="margin:4px 0 0">A word matches anything; <b>field:text</b> contains, <b>field=x</b> exact, <b>field&gt;x</b> / &lt; / &gt;= / &lt;= compares, <b>-word</b> excludes. Fields: model, brand, vendor, miner, profile, date, hr, power, eff, temp, memtemp, hotspot, fan, util, pl, core, mem, corelock, memlock, driver, os, crashes.</p>
+    <div id="ocList"></div>
+    <div class="cbtns"><button type="button" id="ocExport">Copy all results (JSON)</button></div><p class="mute" id="ocMsg"></p></section>
+</main>
+
+<style>
+.sheet{position:fixed;inset:0;background:#0009;display:flex;justify-content:flex-end;z-index:9}
+.sheet .in{background:var(--panel);width:min(560px,100%);height:100%;overflow:auto;padding:18px 18px 60px}
+.sheet h2{font-size:20px;margin:0}.sheet h3{margin:20px 0 8px;font-size:15px}
+.f2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+@media(max-width:480px){.f2{grid-template-columns:minmax(0,1fr)}}
+label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+input,select,textarea{width:100%;min-height:44px;font:16px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+textarea{min-height:70px;font-size:14px}
+.chk{display:flex;align-items:center;gap:8px;min-height:40px;color:var(--ink);font-size:15px}.chk input{width:22px;min-height:22px;accent-color:var(--pine)}
+.srow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.srow small{display:block;color:var(--mute);font-size:11px}
+.sticky{position:sticky;bottom:-60px;background:var(--panel);padding:12px 0;display:flex;gap:8px}
+.mute{color:var(--mute);font-size:13px}
+.pcard{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}.pcard small{display:block;font-size:12px;margin-top:3px;line-height:1.35}.pcard label{align-self:start}
+.stabs{display:flex;gap:6px;margin:16px 0 4px;position:sticky;top:-18px;background:var(--panel);padding:8px 0;z-index:2}.stabs button{flex:1;min-height:42px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}.stabs button[aria-selected=true]{background:var(--pine);border-color:transparent;color:light-dark(#fff,#2a1205)}
+.evs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));column-gap:10px}.evs .chk{min-height:34px;font-size:14px}
+</style>
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-label="Settings">
+  <div class="in">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2>Settings</h2><button class="ghost" id="closeSettings" type="button" style="color:var(--ink);border-color:var(--line)">Close</button></div>
+    <div class="stabs" role="tablist" aria-label="Settings"><button type="button" role="tab" data-t="basic" aria-selected="true">Basic</button><button type="button" role="tab" data-t="adv" aria-selected="false">Advanced</button></div>
+    <p class="mute" id="advNote" hidden>Less common settings: mixing GPU brands, Tailscale-only access, sharing overclock results, and fine-tuning. The defaults suit most people.</p>
+    <div data-adv="0">
+    <div id="appConn"><h3>Connection</h3><div class="f2"><label>Agent address<input id="sUrl" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label><label>Access token<input id="sTok" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label></div></div>
+    <h3>Your rigs</h3><p class="mute">Add each mining PC once (scan its pairing QR code). Tap a rig at the top of the dashboard to switch.</p>
+    <div id="rigList" class="ledger"></div>
+    <div class="btnrow"><button type="button" id="rigScan" hidden>Scan a rig's QR code</button><button type="button" id="rigAdd">Add a rig by address</button><button type="button" id="pairShow">Show this rig's QR code</button></div>
+    <div id="pairBox" hidden style="text-align:center;margin-top:10px"><div id="pairQr" style="width:240px;max-width:100%;margin:0 auto;padding:12px;background:#fff;border-radius:12px;border:1px solid var(--line)"></div>
+      <p class="mute" id="pairTxt" style="overflow-wrap:anywhere"></p></div>
+    <div id="rigAddBox" hidden class="f2" style="margin-top:8px"><label>Name<input id="raName" autocomplete="off"></label><label>Address or pairing link<input id="raUrl" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <label>Access token<input id="raTok" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label><button class="sbtn" type="button" id="raSave" style="align-self:end">Add rig</button></div>
+    </div>
+    <div id="form"></div>
+    <div data-adv="0">
+    <div class="btnrow"><button type="button" id="testAlert">Send a test alert</button><button type="button" id="testSummary">Send the daily summary now</button></div><p class="mute" id="testMsg"></p>
+    <div id="pnBox" hidden><h3>Phone notifications</h3>
+      <p class="mute">This phone checks your rigs about every 15 minutes and notifies you about the kinds you tick (from every rig in your list). For instant alerts use ntfy or Matrix above.</p>
+      <div class="evs" id="pnList"></div>
+      <div class="btnrow"><button type="button" id="pnTest">Test phone notification</button></div><p class="mute" id="pnMsg"></p></div>
+    </div>
+    <div class="xsec" data-adv="0"><h3>Cooling sensors</h3><p class="mute">Name your sensors and pick which ones are the coolant, flow and pump readings that safety checks use.</p>
+    <div id="sensorMap"></div></div>
+<div class="xsec" data-adv="1">    <h3>Security</h3>
+    <p class="mute">A new access token disconnects every phone and browser using the old one (this app switches to the new one by itself). Other phones need to scan the new QR code.</p>
+    <div class="btnrow"><button type="button" class="sbtn warnb" id="tokRegen">Make a new access token</button></div><p class="mute" id="tokMsg"></p>
+    </div>
+    <div data-adv="0">
+    <h3>Backup &amp; restore</h3>
+    <p class="mute">The agent also keeps its own copy before every change (newest 15, in the backups folder next to config.json). Backups include passwords and the access token: keep them private.</p>
+    <div class="btnrow"><button type="button" id="bkDown">Download a backup</button><button type="button" id="bkNow">Back up on the PC now</button>
+      <label class="sbtn" style="display:inline-flex;align-items:center;color:var(--ink)">Restore from a file<input type="file" id="bkFile" accept=".json,application/json" hidden></label></div>
+    <div id="bkList" class="ledger" style="margin-top:8px"></div><p class="mute" id="bkMsg"></p>
+    <h3>Updates</h3>
+    <p class="mute">Set your GitHub repo (owner/repo) under General first. The agent downloads the new version from its latest release, restarts and carries on mining.</p>
+    <div class="btnrow"><button type="button" id="upCheck">Check for updates</button><button type="button" id="upInstall" class="sbtn" hidden>Install update</button></div><p class="mute" id="upMsg"></p>
+    </div>
+    <div class="sticky"><button class="btn go" id="saveSettings" type="button">Save</button><span class="mute" id="saveMsg" style="align-self:center"></span></div>
+  </div>
+</div>
+
+<script>
+{
+// ---------------- connection (same file works served by the agent or inside the Android app)
+const $=id=>document.getElementById(id);
+const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let TU=null,TUNES=[],TU_SORT="profit",TU_LOADED=false;   // GPU tuning tab
+const IN_APP=!!window.HPNative;
+// Rigs: [{name, url, token}]. url "" = the agent serving this page (browser on the PC or the LAN).
+let RIGS=store.get("rigs",null);
+if(!Array.isArray(RIGS)){RIGS=[];const u=store.get("rig.url",""),t=store.get("rig.token","");if(t||u)RIGS.push({name:"",url:IN_APP?u:"",token:t})}
+function parsePair(text){   // "http://192.168.1.50:8787/?pair=TOKEN&name=Rig" (the agent's QR code) or a bare address
+  text=String(text||"").trim();if(!text)return null;if(!/^https?:\/\//i.test(text))text="http://"+text;
+  try{const u=new URL(text);return{url:u.origin,token:u.searchParams.get("pair")||u.searchParams.get("token")||"",name:u.searchParams.get("name")||""}}catch(e){return null}}
+{const qp=new URLSearchParams(location.search),pt=qp.get("pair")||(!IN_APP&&qp.get("token"));
+ if(pt&&!IN_APP){let r=RIGS.find(x=>!x.url);if(!r){r={name:qp.get("name")||"",url:"",token:pt};RIGS.unshift(r)}else r.token=pt;
+   store.set("rigs",RIGS);store.set("rig.cur",RIGS.indexOf(r));if(qp.get("pair"))history.replaceState(null,"",location.pathname)}}
+let CUR_I=Math.max(0,Math.min(store.get("rig.cur",0),RIGS.length-1));
+let BASE=(RIGS[CUR_I]||{}).url||"", TOKEN=(RIGS[CUR_I]||{}).token||"";
+function saveRigs(){store.set("rigs",RIGS);store.set("rig.cur",CUR_I);if(IN_APP)RIGS.forEach(r=>{if(r.url)try{window.HPNative.setAgent(r.url)}catch(e){}});pushNotify()}
+// phone notifications (app only): by default only safety stops; the rest are optional
+function pnEvents(){return store.get("notify.events",["safety"])}
+function pushNotify(){if(!(IN_APP&&window.HPNative.setNotifyConfig))return;
+  try{window.HPNative.setNotifyConfig(JSON.stringify({rigs:RIGS.filter(r=>r.url).map(r=>({name:r.name||"",url:r.url,token:r.token||""})),events:pnEvents()}))}catch(e){}}
+const pend={};let seq=0;
+window.__hpDone=(id,ok,status,body)=>{const p=pend[id];if(!p)return;delete pend[id];p.res({ok,status,body})};
+function nativeReq(method,url,headers,body){return new Promise((res,rej)=>{const id="q"+(++seq);pend[id]={res,rej};
+  try{window.HPNative.request(id,method,url,JSON.stringify(headers),body||"")}catch(e){delete pend[id];rej(e)}
+  setTimeout(()=>{if(pend[id]){delete pend[id];rej(new Error("timeout"))}},15000)})}
+async function rawApi(path,method="GET",body,rg){
+  const base=rg?rg.url||"":BASE,tok=rg?rg.token:TOKEN;
+  const h={"Authorization":"Bearer "+tok};if(body!==undefined)h["Content-Type"]="application/json";
+  const data=body!==undefined?JSON.stringify(body):"";
+  if(IN_APP){const r=await nativeReq(method,base.replace(/\/$/,"")+path,h,data);if(r.status===401||r.status===403)throw new Error("auth");if(!r.ok)throw new Error(r.body||r.status);return r.body||""}
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);
+  try{const r=await fetch(base+path,{method,headers:h,body:data||undefined,signal:c.signal,cache:"no-store"});
+    if(r.status===401||r.status===403)throw new Error("auth");if(!r.ok)throw new Error(r.status);return await r.text()}finally{clearTimeout(t)}}
+async function api(path,method="GET",body,rg){const t=await rawApi(path,method,body,rg);return JSON.parse(t||"null")}
+function saveText(name,mime,text,msgEl){   // CSV / backup to the phone (app) or a download (browser)
+  if(IN_APP&&window.HPNative.saveFile){window.__hpSaved=(ok,m)=>{if(msgEl)msgEl.textContent=ok?"Saved.":m==="cancelled"?"":"Couldn't save: "+m};window.HPNative.saveFile(name,mime,text);return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);if(msgEl)msgEl.textContent="Downloaded."}
+
+// ---------------- formatting
+const n=(v,d=1)=>v==null||!isFinite(v)?"–":Number(v).toLocaleString("en-CA",{maximumFractionDigits:d,minimumFractionDigits:d});
+// Money: the agent works in CAD; S.currency says what to show (Bank of Canada daily rate).
+const CURX=()=>(S&&S.currency)||{code:"CAD",per_cad:1,symbol:"$"};
+const CSYM=c=>c.code==="CAD"?"C$":c.symbol;
+const fmtMoney=(v,d)=>{const c=CURX();return v==null||!isFinite(v)?"–":(v<0?"−":"")+CSYM(c)+Math.abs(v).toLocaleString("en-CA",{minimumFractionDigits:d??(Math.abs(v)<1?3:2),maximumFractionDigits:d??(Math.abs(v)<1?3:2)})};
+const cad=(v,d)=>v==null||!isFinite(v)?"–":fmtMoney(v*CURX().per_cad,d);    // CAD amount, shown in the chosen currency
+// Plain numbers, never exponential: 1,234,567 · 12.35 · 0.4200 · 0.00001720
+function plain(v,sig=4){if(v==null||!isFinite(v))return"–";v=Number(v);const a=Math.abs(v);
+  if(a>=1000)return n(v,0);if(a>=1)return n(v,2);if(a===0)return"0";
+  const d=Math.min(20,Math.max(0,sig-1-Math.floor(Math.log10(a))));return v.toLocaleString("en-CA",{minimumFractionDigits:d,maximumFractionDigits:d})}
+const perKwh=r=>{const c=CURX();return r==null?"–":c.code==="CAD"?n(r*100,1)+"¢":CSYM(c)+(r*c.per_cad).toFixed(3)};
+function dur(s){if(!s)return"–";s=Math.round(s);const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d}d ${h}h`:h?`${h}h ${m}m`:`${m}m ${s%60}s`}
+function ago(t){if(!t)return"–";return dur(Date.now()/1000-t)+" ago"}
+function hashU(h){if(h==null)return"–";const u=[["GH/s",1e9],["MH/s",1e6],["kH/s",1e3]];for(const[k,v]of u)if(h>=v)return n(h/v,2)+" "+k;return n(h,0)+" H/s"}
+
+// ---------------- render
+let S=null,H=store.get("rig.hours",1),HIST=null;
+function gauge(label,val,unit,pct,hot){return`<div class="g${hot?" hot":""}"><span>${esc(label)}</span><b class="num">${val}${unit?`<small style="font-size:.6em;color:var(--mute)"> ${esc(unit)}</small>`:""}</b>${pct!=null?`<div class="bar"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></div>`:""}</div>`}
+function render(){
+  if(!S)return;const m=S.miner,g=S.gpu||{},e=S.economics||{},cs=S.cooling_summary||{},sf=S.safety||{},lim=(CFG&&CFG.safety)||{};
+  $("rigName").textContent=S.rig||"Meow Phone";document.title=(m.running&&m.hashrate?n(m.hashrate/1e6,1)+" MH/s · ":"")+(S.rig||"Meow Phone");
+  $("pill").className="pill "+(S.status==="mining"?"mining":S.status==="safety stop"?"safety":S.status==="waiting"?"waiting":"");
+  $("statusTxt").textContent=S.status[0].toUpperCase()+S.status.slice(1)+(S.demo?" (demo)":"");
+  $("reason").textContent=S.mode==="auto"?"Auto: "+S.reason:"";
+  $("alarm").hidden=!sf.tripped;$("alarmWhy").textContent=sf.why||"";
+  $("hr").innerHTML=(m.running&&m.hashrate?n(m.hashrate/1e6,2):"–")+"<small>MH/s</small>";
+  $("minerType").textContent=m.type+(m.api_error?" · API not responding":"");
+  $("up").textContent=m.running?dur(m.uptime):"stopped";
+  $("shares").textContent=m.accepted!=null?`${n(m.accepted,0)} / ${n(m.rejected||0,0)}`:"–";
+  $("eff").textContent=m.efficiency?n(m.efficiency,0)+" kH/J":"–";
+  const act=m.running||S.status==="mining";
+  const ss=$("startStop");ss.textContent=act?"Stop mining":"Start mining";ss.className="btn "+(act?"stop":"go");ss.dataset.on=act?"1":"";
+  $("modeManual").setAttribute("aria-pressed",S.mode!=="auto");$("modeAuto").setAttribute("aria-pressed",S.mode==="auto");
+  // earnings (totals across GPU + ASICs)
+  const tt=S.totals||{},gpuOn=m.type!=="none",cp=S.coin_prices||{};
+  $("totNet").textContent=cad(tt.net_day)+" /day";$("totNet").className="netbig num "+((tt.net_day||0)>=0?"pos":"neg");
+  $("coinRow").innerHTML=[["MEWC",tt.mewc_day,0],["LTC",tt.ltc_day,5],["DOGE",tt.doge_day,2]].filter(c=>c[1]).map(([k,v,d])=>`<span>${n(v,d)} ${k}/day</span>`).join("")
+    +`<span>revenue ${cad(tt.revenue_day)} · power ${cad(tt.cost_day)}</span>`;
+  $("gpuEconH").hidden=!(S.asics||[]).length;$("netDay").hidden=!(S.asics||[]).length;
+  $("econNote").textContent=e.projected?"GPU projected from last run":"live";
+  // asics (estimates only)
+  const as=S.asics||[];$("asicCard").hidden=!as.length;
+  $("asicList").innerHTML=as.map(a=>{const sc=a.algo==="scrypt";
+    const coins=Object.entries(a.coins||{}).map(([k,v])=>`<span>${n(v.per_day,k==="LTC"?5:k==="DOGE"?2:0)} ${k}${v.cad!=null?` · ${cad(v.cad)}`:""}</span>`).join("")||"<span>waiting for network data</span>";
+    return`<div class="asic"><header><b>${esc(a.name)}</b><span>${sc?"scrypt · LTC + DOGE + MEWC":"SHA-256 · zpool → MEWC"}</span></header>
+    <div class="mini"><div>Hashrate<b class="num">${a.hashrate!=null?n(a.hashrate,2)+(sc?" GH/s":" TH/s"):"–"}</b></div><div>Power<b class="num">${a.watts!=null?n(a.watts,0)+" W":"–"}</b></div><div>Net<b class="num ${(a.net_day||0)>=0?"pos":"neg"}">${cad(a.net_day)}/day</b></div></div>
+    <div class="coinrow" style="margin:0">${coins}</div></div>`}).join("");
+  const ps=S.price_sources||{},cpx=S.coin_prices||{};
+  const pc=CURX().per_cad;$("asicNote").textContent=as.length?`Prices (${CURX().code}, median of Coinbase · Kraken · CoinGecko): BTC ${n(cpx.BTC*pc,0)} · LTC ${n(cpx.LTC*pc,2)} · DOGE ${n(cpx.DOGE*pc,4)}. From the hashrate and watts in Settings.`:"";
+  // solo node + stratum
+  const so2=S.solo||{};$("soloTarget").textContent=so2.target==="solo"?"solo":"pool";
+  $("soloWhy").textContent=(so2.target==="solo"?"Your own node · ":"Pool · ")+(so2.why||"");$("soloState").textContent=so2.state||"–";
+  const solo=so2.target==="solo";$("syncRow").hidden=!solo;$("syncBarBox").hidden=!solo||so2.sync==null;
+  $("soloSync").textContent=so2.sync!=null?n(so2.sync*100,2)+"%":"–";$("syncBar").style.width=((so2.sync||0)*100)+"%";
+  $("soloBlocks").textContent=so2.blocks!=null?`${n(so2.blocks,0)} / ${n(so2.headers,0)}`:"–";$("soloPeers").textContent=so2.peers!=null?n(so2.peers,0):"–";
+  $("soloNode").textContent=so2.node_running?"running (started by the agent)":so2.node_external?"running (already open)":solo?"not running":"–";
+  const nh=S.node_health||{};$("hlRow").hidden=!nh.t;$("tipRow").hidden=nh.tip_age_min==null;$("diskRow").hidden=nh.disk_free_gb==null;
+  $("soloHealth").textContent=!nh.t?"–":nh.ok?"OK":nh.problems.join("; ");$("soloHealth").className=nh.t&&!nh.ok?"neg":nh.ok?"pos":"";
+  $("soloTip").textContent=nh.tip_age_min!=null?(nh.tip_age_min<1?"under a minute ago":n(nh.tip_age_min,0)+" min ago"):"–";
+  $("soloDisk").textContent=nh.disk_free_gb!=null?n(nh.disk_free_gb,1)+" GB"+(nh.size_gb?` (chain ${n(nh.size_gb,1)} GB)`:""):"–";
+  if(nh.peers!=null&&so2.peers==null)$("soloPeers").textContent=n(nh.peers,0);
+  if(nh.blocks!=null&&so2.blocks==null)$("soloBlocks").textContent=`${n(nh.blocks,0)} / ${n(nh.headers,0)}`;
+  $("stratRow").hidden=!so2.stratum_needed;$("soloStrat").textContent=so2.stratum_running?"running (started by the agent)":so2.stratum_external?"running (already open)":solo?"not running":"–";
+  $("netDay").textContent=e.net_day!=null?cad(e.net_day)+" /day":"–";$("netDay").className="netbig num "+(e.net_day>=0?"pos":"neg");
+  $("mewcDay").textContent=e.mewc_day!=null?n(e.mewc_day,0):"–";
+  $("revDay").textContent=cad(e.revenue_day);$("costDay").textContent=cad(e.cost_day);
+  $("powLbl").textContent=`Power per day (${n(e.kwh_day,2)} kWh × ${perKwh(e.avg_rate||0)})`;
+  const rn=e.rate_now||{};$("rateNow").textContent=rn.name?`${rn.name} ${perKwh(rn.rate||0)} until ${new Date(rn.until*1000).toLocaleTimeString("en-CA",{hour:"numeric",minute:"2-digit"})}`:"–";
+  const cx=CURX();$("price").textContent=e.price_cad?CSYM(cx)+plain(e.price_cad*cx.per_cad,3)+(e.price_change!=null?` (${e.price_change>=0?"+":""}${n(e.price_change,1)}% 24h)`:"")+(e.price_source?` · ${e.price_source}`:""):"–";
+  const so=S.solo_stats||{};$("blocks").textContent=so.blocks!=null?n(so.blocks,0):"–";
+  $("earned").textContent=so.mature!=null?`${n(so.mature,0)} + ${n(so.immature,0)} maturing`:"–";
+  const pb=e.solo_days_per_block;$("perBlock").textContent=pb?(pb<1?n(pb*24,1)+" hours":n(pb,1)+" days")+(so.last_block?` · last ${ago(so.last_block)}`:""):"–";
+  const pl=S.pool||{};$("poolRow").hidden=!(pl.balance!=null||pl.paid!=null);$("poolBal").textContent=`${n(pl.balance,2)} / ${n(pl.paid,2)} ${esc(pl.unit||"")}`;
+  const cs2=(S.currency||{}).source||{},cw=(S.currency||{}).wanted;
+  $("estNote").textContent=e.estimate?`Estimate from ${e.estimate}; ${n(e.hours_day,1)} h/day of mining${S.mode==="auto"?" on your schedule":""}. Electricity rates from ${e.rates_from}.`
+    +(CURX().code!=="CAD"?` Amounts in ${CURX().code} at the ${cs2.source||"exchange"} rate${cs2.date?" of "+cs2.date:""}${cs2.note?" ("+cs2.note+")":""}.`:"")
+    +(cw&&cw!==CURX().code?` ${cw} rate not loaded yet, showing CAD.`:""):(S.errors&&Object.keys(S.errors).length?"Data issues: "+Object.entries(S.errors).map(([k,v])=>k+": "+v).join("; "):"");
+  // gpu
+  $("gpuName").textContent=(g.count===1&&g.brand?g.brand+" ":"")+(g.name||"")+(g.all_count>(g.count||1)?` (${g.count} of ${g.all_count} GPUs)`:"");
+  const tmax=lim.gpu_temp_max||83;
+  $("gpuG").innerHTML=S.gpu?[gauge("Temperature",n(g.temp,0),"°C",g.temp/tmax*100,g.temp>=tmax-3),
+    gauge("Power",n(g.power,0),g.power_limit?`/ ${n(g.power_limit,0)} W`:"W",g.power_limit?g.power/g.power_limit*100:null),
+    gauge("Core clock",n(g.core_clock,0),"MHz",g.max_clock?g.core_clock/g.max_clock*100:null),gauge("Memory clock",n(g.mem_clock,0),"MHz",null),
+    gauge("Fan",g.fan==null?"none":n(g.fan,0),g.fan==null?"":"%",g.fan),gauge("Load",n(g.util,0),"%",g.util),
+    gauge("VRAM",n((g.vram_used||0)/1024,1),`/ ${n((g.vram_total||0)/1024,0)} GB`,g.vram_total?g.vram_used/g.vram_total*100:null),
+    gauge(g.mem_temp!=null?"Memory temp":"P-state",g.mem_temp!=null?n(g.mem_temp,0):esc(g.pstate||"–"),g.mem_temp!=null?"°C":"",null),
+    g.hotspot!=null?gauge("Hotspot",n(g.hotspot,0),"°C",g.hotspot):""].join(""):"";
+  $("gpuNote").textContent=S.gpu?((S.gpus||[]).some(x=>x.no_sensors)?"AMD on Windows: start HWiNFO and turn on its sensor reporting (Settings → HWiNFO Gadget) to see temperatures, power and clocks. ":"")+(g.fan==null?"No GPU fan reported, normal for a watercooled card.":""):("No GPUs found: "+(S.gpu_error||"no data"));
+  $("profiles").innerHTML=(S.profiles||[]).map(p=>`<button type="button" data-p="${esc(p)}" aria-pressed="${p===S.active_profile}">${esc(p)}</button>`).join("");
+  const gl=S.gpus||[],ph=S.per_gpu_hashrate||[],asg=S.gpu_assign||{};
+  $("gpuList").innerHTML=gl.length>1?`<div class="gl">`+gl.map((x,i)=>`<div class="gr"><header><b>GPU ${x.index} · ${esc(((x.brand?x.brand+" ":"")+(x.name||"")).replace("NVIDIA GeForce ","").replace("AMD Radeon ","Radeon "))}</b><span class="num">${ph[i]!=null?n(ph[i]/1e6,2)+" MH/s":""}</span></header>
+    <div class="m"><div>Temp<b class="num">${n(x.temp,0)}°C</b></div><div>Power<b class="num">${n(x.power,0)} W</b></div><div>Core<b class="num">${n(x.core_clock,0)}</b></div><div>VRAM<b class="num">${n((x.vram_used||0)/1024,1)}/${n((x.vram_total||0)/1024,0)}</b></div></div>
+    <label>Profile<select data-gpu="${x.index}"><option value="">Same as the rig (${esc(S.active_profile||"none")})</option>${(S.profiles||[]).map(p=>`<option ${asg[String(x.index)]===p?"selected":""}>${esc(p)}</option>`).join("")}</select></label></div>`).join("")+`</div>`:"";
+  $("ocNotes").innerHTML=(S.oc_notes||[]).map(x=>`<p class="note ${x.level==="warn"?"ocwarn":""}">${esc(x.text)}</p>`).join("");
+  const dg=S.dag;
+  $("dagNote").innerHTML=dg&&dg.gpus&&dg.gpus.length?`MEWC DAG (epoch ${dg.epoch}): needs about ${n(dg.need_mb,0)} MB of memory and grows ${n(dg.grow_mb_per_epoch,0)} MB every ${n(dg.days_per_epoch,1)} days. `
+    +dg.gpus.map(c=>`<span class="dag-${c.status}">GPU ${c.index}: ${c.status==="short"?`${n(c.short_mb,0)} MB short, close programs using the GPU`:`${c.status==="tight"?"fits, but only just":"fits"}, about ${n(c.days_left,0)} days left`}</span>`).join(" · "):"";
+  // cooling
+  $("coolSrc").textContent=S.cooling_source&&S.cooling_source!=="off"?"from "+S.cooling_source:"";
+  const cl=lim.coolant_temp_max||45;
+  $("coolG").innerHTML=(cs.coolant!=null||cs.flow!=null||cs.pump_rpm!=null)?[
+    gauge("Coolant",n(cs.coolant,1),"°C",cs.coolant/cl*100,cs.coolant>=cl-2),gauge("Flow",n(cs.flow,0),"L/h",null,lim.flow_min_lph&&cs.flow<lim.flow_min_lph),
+    gauge("Pump",n(cs.pump_rpm,0),"RPM",null,lim.pump_rpm_min&&cs.pump_rpm<lim.pump_rpm_min),gauge("GPU over water",cs.gpu_delta!=null?"+"+n(cs.gpu_delta,1):"–","°C",null)].join(""):"";
+  const vis=(S.sensors||[]).filter(s=>!s.hidden);
+  $("sensorList").innerHTML=vis.map(s=>`<p><span>${esc(s.name)}${s.role?` <small style="color:var(--pine)">${esc(s.role)}</small>`:""}</span><span class="num">${n(s.value,s.unit==="°C"?1:0)} ${esc(s.unit)}</span></p>`).join("");
+  $("coolNote").textContent=S.cooling_source==="off"?"Watercooling sensors are off. Turn them on in Settings (Aquacomputer QUADRO via HWiNFO, aquasuite or Linux).":(S.cooling_error||"");
+  // network
+  const nt=S.network||{};$("netSrc").textContent=nt.source?"from "+nt.source:"";
+  $("nHash").textContent=hashU(nt.nethash);$("nShare").textContent=nt.nethash&&m.hashrate?n(m.hashrate/nt.nethash*100,2)+"%":"–";
+  $("nDiff").textContent=nt.difficulty!=null?plain(nt.difficulty):"–";$("nHeight").textContent=nt.height?n(nt.height,0):"–";
+  $("nPool").textContent=m.pool||"–";
+  if(RIGS[CUR_I]&&!RIGS[CUR_I].name&&S.rig){RIGS[CUR_I].name=S.rig;saveRigs()}
+  if(LEDGER&&LEDGER.currency!==CURX().code)lastLedger=0;     // currency changed: reload the log in the new one
+  renderRigs();
+}
+
+// ---------------- rigs bar (several mining PCs)
+const RIGSTAT={};
+function rigName(r,i){return r.name||(i===CUR_I&&S?S.rig:"")||(r.url?r.url.replace(/^https?:\/\//,""):"This PC")}
+function renderRigs(){
+  $("rigBar").hidden=RIGS.length<2;
+  $("rigBar").innerHTML=RIGS.map((r,i)=>{const st=i===CUR_I?S:RIGSTAT[i];const hr=st&&st.miner&&st.miner.hashrate;
+    const dot=!st?"":st.status==="mining"?"on":st.status==="safety stop"||st._err?"bad":"";
+    return`<button type="button" data-rig="${i}" aria-current="${i===CUR_I}"><span><i class="dot ${dot}"></i>${esc(rigName(r,i))}</span><small>${st&&st._err?"offline":st?(hr?n(hr/1e6,2)+" MH/s · ":"")+esc(st.status||""):"…"}</small></button>`}).join("");
+  const rl=$("rigList");if(rl)rl.innerHTML=RIGS.map((r,i)=>`<p><span>${esc(rigName(r,i))}<small style="display:block">${esc(r.url||"this agent")}</small></span>
+    <span><button class="sbtn" type="button" data-rename="${i}">Rename</button> <button class="sbtn" type="button" data-remove="${i}">Remove</button></span></p>`).join("")||`<p class="mute">No rigs yet.</p>`}
+async function pollRigs(){for(let i=0;i<RIGS.length;i++){if(i===CUR_I)continue;try{RIGSTAT[i]=await api("/api/status","GET",undefined,RIGS[i])}catch(e){RIGSTAT[i]={_err:1}}}renderRigs()}
+function selectRig(i){if(i<0||i>=RIGS.length)return;CUR_I=i;BASE=RIGS[i].url||"";TOKEN=RIGS[i].token||"";S=null;CFG=null;HIST=null;LEDGER=null;saveRigs();TU=null;TU_LOADED=false;if(!$("tunePage").hidden)setTimeout(()=>lookup(false),300);
+  $("connCard").hidden=true;$("statusTxt").textContent="connecting…";busy=false;poll().then(()=>{pollSlow();renderRigs()})}
+function addRig(r){if(!r)return false;r.url=(r.url||"").replace(/\/$/,"");
+  let j=RIGS.findIndex(x=>(x.url||"")===r.url);if(j<0){RIGS.push({name:r.name||"",url:r.url,token:r.token||""});j=RIGS.length-1}
+  else{if(r.token)RIGS[j].token=r.token;if(r.name&&!RIGS[j].name)RIGS[j].name=r.name}
+  saveRigs();selectRig(j);return true}
+$("rigBar").addEventListener("click",e=>{const b=e.target.closest("button[data-rig]");if(b)selectRig(+b.dataset.rig)});
+
+// ---------------- charts (drawn at real pixel size)
+function drawHist(){
+  if(!HIST)return;const rows=HIST.rows||[];const s1=$("chHr"),s2=$("chMulti");
+  line(s1,rows,[[1,"var(--pine)","MH/s"]]);
+  line(s2,rows,[[2,"var(--warn)","GPU W"],[3,"var(--hot)","GPU °C"],[4,"#38bdf8","Coolant °C"]],true);
+  $("legend").innerHTML=[["var(--warn)","GPU power (W)"],["var(--hot)","GPU temp (°C)"],["#38bdf8","Coolant (°C)"]].map(([c,l])=>`<span style="margin-right:14px"><i style="display:inline-block;width:10px;height:3px;background:${c};vertical-align:middle;margin-right:5px"></i>${l}</span>`).join("");
+}
+function line(svg,rows,series,norm){
+  const W=svg.clientWidth,Ht=svg.clientHeight;if(!W||!Ht)return;
+  if(rows.length<2){svg.innerHTML=`<text x="8" y="20">Collecting data…</text>`;return}
+  const t0=rows[0][0],t1=rows[rows.length-1][0],pad={l:4,r:4,t:10,b:18};
+  const X=t=>pad.l+(t-t0)/(t1-t0||1)*(W-pad.l-pad.r);let out="";
+  for(const[i,col,lab]of series){const vals=rows.map(r=>r[i]).filter(v=>v!=null);if(!vals.length)continue;
+    let lo=Math.min(...vals),hi=Math.max(...vals);if(!norm)lo=0;if(hi-lo<1e-9){hi=lo+1}const pr=(hi-lo)*.12;lo=norm?lo-pr:lo;hi+=pr;
+    const Y=v=>pad.t+(1-(v-lo)/(hi-lo))*(Ht-pad.t-pad.b);
+    let d="",pen=false;for(const r of rows){if(r[i]==null){pen=false;continue}d+=(pen?"L":"M")+X(r[0]).toFixed(1)+" "+Y(r[i]).toFixed(1);pen=true}
+    out+=`<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>`;
+    if(!norm){const last=vals[vals.length-1];out+=`<text x="${W-pad.r}" y="${Math.max(12,Y(last)-6)}" text-anchor="end">${n(last,1)} ${lab}</text><text x="${pad.l}" y="${Y(hi-pr)+12}">${n(hi-pr,1)}</text>`}}
+  const fmt=t=>new Date(t*1000).toLocaleTimeString("en-CA",{hour:"numeric",minute:"2-digit"});
+  out+=`<text x="${pad.l}" y="${Ht-4}">${fmt(t0)}</text><text x="${W-pad.r}" y="${Ht-4}" text-anchor="end">${fmt(t1)}</text>`;
+  svg.innerHTML=out}
+const ro=new ResizeObserver(()=>drawHist());ro.observe($("chHr"));ro.observe($("chMulti"));
+
+// ---------------- polling
+let CFG=null,busy=false,LOGOF="miner",LEDGER=null,lastLedger=0;
+function connErr(e){const auth=String(e&&e.message)==="auth";$("statusTxt").textContent=auth?"wrong token":"can't reach the agent";$("pill").className="pill";
+  if(IN_APP&&(!BASE||auth)||!TOKEN||auth){const card=$("connCard");
+    if(card.hidden){card.hidden=false;$("cUrl").closest("label").hidden=!IN_APP;$("cUrl").value=BASE;$("cTok").value=TOKEN}}}  // fill once, never while typing
+async function poll(){if(busy||document.hidden)return;if(IN_APP&&!BASE){connErr(new Error("no address"));return}busy=true;
+  try{S=await api("/api/status");$("connCard").hidden=true;render();
+    if(!CFG)CFG=await api("/api/config");}
+  catch(e){connErr(e)}finally{busy=false}}
+function renderLedger(){const L=LEDGER;if(!L)return;$("ledgerCur").textContent=L.currency;
+  const days=(L.days||[]).slice(-7).reverse(),mo=(L.months||[]).slice(-1)[0],M=v=>fmtMoney(v);
+  $("ledgerTbl").innerHTML=`<tr><th>Day</th><th>Hours</th><th>MEWC</th><th>Blocks</th><th>Value</th><th>Power</th><th>Net</th></tr>`
+    +days.map(d=>`<tr><td>${esc(d.date.slice(5))}</td><td>${n(d.mining_hours,1)}</td><td>${n(d.mewc_estimated,0)}</td><td>${d.blocks_found?`${d.blocks_found} (+${n(d.mewc_found,0)})`:"–"}</td><td>${M(d.value)}</td><td>${M(d.power_cost)}</td><td class="${d.net>=0?"pos":"neg"}">${M(d.net)}</td></tr>`).join("")
+    +(mo?`<tr><td><b>${esc(mo.month)}</b></td><td><b>${n(mo.mining_hours,0)}</b></td><td><b>${n(mo.mewc_estimated,0)}</b></td><td><b>${mo.blocks_found||"–"}</b></td><td><b>${M(mo.value)}</b></td><td><b>${M(mo.power_cost)}</b></td><td class="${mo.net>=0?"pos":"neg"}"><b>${M(mo.net)}</b></td></tr>`:"")
+    +(!days.length?`<tr><td colspan="7" class="mute">Nothing logged yet: rows appear once the rig has mined.</td></tr>`:"")}
+async function pollSlow(){if(document.hidden||!S)return;
+  if(Date.now()-lastLedger>60000||!LEDGER){lastLedger=Date.now();try{LEDGER=await api("/api/earnings?days=60");renderLedger()}catch(e){}}
+  if(RIGS.length>1)pollRigs();
+  try{HIST=await api("/api/history?hours="+H);drawHist();
+    const ev=await api("/api/events");$("events").innerHTML=ev.slice(-8).reverse().map(x=>`<p><time>${new Date(x.t*1000).toLocaleTimeString("en-CA",{hour:"2-digit",minute:"2-digit"})}</time><span class="${esc(x.level)}">${esc(x.msg)}</span></p>`).join("");
+    if(!$("mlog").closest("details").open)return;const lg=await api("/api/log?of="+LOGOF);const box=$("mlog");const atEnd=box.scrollTop+box.clientHeight>=box.scrollHeight-20;
+    box.textContent=lg.map(l=>l[1]).join("\n");if(atEnd)box.scrollTop=box.scrollHeight}catch(e){}}
+setInterval(poll,3000);setInterval(pollSlow,15000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){poll();pollSlow()}});
+window.__hpResume=()=>{poll();pollSlow()};
+
+// ---------------- actions
+async function act(path,body){try{await api(path,"POST",body??{});busy=false;await poll();setTimeout(poll,800);pollSlow()}catch(e){connErr(e)}}
+$("startStop").addEventListener("click",()=>act($("startStop").dataset.on?"/api/miner/stop":"/api/miner/start"));
+
+$("restart").addEventListener("click",()=>act("/api/miner/restart"));
+$("modeManual").addEventListener("click",()=>act("/api/mode",{mode:"manual"}));
+$("modeAuto").addEventListener("click",()=>act("/api/mode",{mode:"auto"}));
+$("safetyReset").addEventListener("click",()=>act("/api/safety/reset"));
+$("profiles").addEventListener("click",e=>{const b=e.target.closest("button[data-p]");if(b)act("/api/profile",{name:b.dataset.p})});
+document.querySelectorAll("#logTabs button").forEach(b=>b.addEventListener("click",()=>{LOGOF=b.dataset.l;
+  document.querySelectorAll("#logTabs button").forEach(x=>x.setAttribute("aria-pressed",x===b));pollSlow()}));
+document.querySelectorAll(".hero .tabs button").forEach(b=>{b.setAttribute("aria-pressed",+b.dataset.h===H);b.addEventListener("click",()=>{H=+b.dataset.h;store.set("rig.hours",H);
+  document.querySelectorAll(".hero .tabs button").forEach(x=>x.setAttribute("aria-pressed",x===b));pollSlow()})});
+function setConn(url,tok){   // update the current rig (or add the first one); a pasted pairing link fills the token too
+  const pp=parsePair(url);let u=IN_APP?(pp?pp.url:""):BASE;tok=(tok||"").trim()||(pp&&pp.token)||"";
+  if(!RIGS.length){RIGS.push({name:(pp&&pp.name)||"",url:u,token:tok});CUR_I=0}else{RIGS[CUR_I].url=u;RIGS[CUR_I].token=tok}
+  BASE=u;TOKEN=tok;CFG=null;saveRigs()}
+function scanQR(then){if(!(IN_APP&&window.HPNative.scanQR))return;
+  window.__hpScan=(txt,err)=>{if(!txt){if(then)then(err&&err!=="cancelled"?"Scan failed: "+err:"");return}
+    const r=parsePair(txt);if(!r||!r.token){if(then)then("That QR code isn't a Meow Phone pairing code.");return}addRig(r);if(then)then("Added "+(r.name||r.url)+".")};
+  window.HPNative.scanQR()}
+$("cScan").hidden=!(IN_APP&&window.HPNative&&window.HPNative.scanQR);$("cScan").addEventListener("click",()=>scanQR(m=>$("cMsg").textContent=m));
+$("cSave").addEventListener("click",async()=>{setConn($("cUrl").value,$("cTok").value);$("cMsg").textContent="Connecting…";S=null;busy=false;await poll();pollSlow();$("cMsg").textContent=S?"":"Still can't connect: check the address, the token and that the agent is running."});
+if(IN_APP)saveRigs();
+
+// ---------------- settings (generated from a schema)
+// sections marked "adv" only show on the Advanced tab of Settings
+const F=[
+ ["General",[["rig_name","Rig name"],["show_windows","Show the miner, node and stratum in their own windows (Windows)","chk"],
+   ["minimize_to_tray","Minimising the agent's window hides it to the tray icon (Windows)","chk"],["start_hidden","Start with the window hidden in the tray (Windows)","chk"]]],
+ ["Miner",[["miner.type","GPU miner","sel",["srbminer:SRBMiner-MULTI","meowpowminer:meowpowminer","custom:Custom command"]],["miner.path","Miner program path"],
+   ["miner.pool","Pool or solo address (stratum+tcp://host:port, or http://user:pass@127.0.0.1:8819 for meowpowminer solo)"],
+   ["miner.target","Pool or solo","sel",["auto:Detect from the address (this PC = solo)","pool:Always pool","solo:Always solo"]],["miner.wallet","MEWC wallet address"],["miner.worker","Worker name"],["miner.password","Pool password"],
+   ["miner.fallback_pool","Fallback pool (used while your solo node/stratum is down, and as the miner's backup pool)"],
+   ["miner.auto_restart","Restart the miner if it crashes","chk"]]],
+ ["Auto mode",[["auto.schedule","Mine during","sel",["always:All hours","cheap:Cheap electricity only","night:Overnight 11 pm–7 am"]],
+   ["auto.idle_minutes","Mine only after the keyboard and mouse have been idle for (minutes, 0 = off)","num"],["auto.pause_on_fullscreen","Pause while a game or video is full screen","chk"],
+   ["auto.nightscreen","NightScreen","sel",["off:Ignore NightScreen","dark:Mine only while NightScreen has the screens off (if NightScreen isn't running, the idle and full-screen checks are used)"]],
+   ["auto.require_profit","Only mine when profitable at the current electricity price","chk"],["auto.min_net_per_day","Minimum net per day (in your currency)","num"],
+   ["auto.block_processes","Pause while these programs run (one per line)","list"]]],
+ ["GPU",[["gpu.vendor","GPU brand","sel",["auto:Automatic (NVIDIA if there is one, otherwise AMD)","nvidia:NVIDIA","amd:AMD (untested)"]],
+   ["gpu.devices","GPUs to mine on (empty = all, or numbers like 0,1)"],["gpu.reset_on_stop","Reset clocks and power limit when mining stops","chk"],
+   ["gpu.profiles","Overclock profiles. Make one profile per setup you want to try, fill in only the boxes you need (empty = leave that setting alone), then Save and pick the profile for each GPU on the dashboard's GPU card. It's applied when mining starts and reset when it stops. Example for a core clock lock: name \"Core lock 1800\", Core clock lock 1800, everything else empty.","prof"]]],
+ ["Solo node & stratum",[["solo.node_path","meowcoind path"],["solo.node_args","Node arguments ({rpcuser} {rpcpass} {rpcport} {wallet})"],["solo.datadir","Node data folder (empty = default)"],
+   ["solo.wait_for_sync","Wait until the node is fully synced before mining","chk"],["solo.stratum_command","Solo stratum command ({stratum_port} {rpcport} {rpcuser} {rpcpass} {wallet})"],
+   ["solo.stratum_port","Stratum port","num"],["solo.keep_running","Keep the node and stratum running when mining stops","chk"],
+   ["solo.health_checks","Node health alerts (no peers, falling behind, no new blocks, low disk, node quit)","chk"]]],
+ ["ASIC earnings (estimates only)",[["asics","One per line: name | algo (scrypt or sha256) | hashrate (GH/s for scrypt, TH/s for SHA-256) | watts. Scrypt counts LTC + DOGE + MEWC merged; SHA-256 counts MEWC paid out by zpool.","asic"],
+   ["economics.zpool_fee_pct","zpool fee (%)","num"],["economics.scrypt_block_time_seconds","MEWC scrypt block time (s)","num"]]],
+ ["Watercooling",[["cooling.enabled","Read watercooling sensors","chk"],["cooling.source","Source","sel",["auto:Automatic","hwinfo:HWiNFO (Windows)","aquasuite_xml:aquasuite XML export","quadro_usb:Aquacomputer QUADRO over USB (optional, needs its USB plugged in)","hwmon:Linux hwmon (aquacomputer driver)","none:None"]],
+   ["cooling.aquasuite_xml_path","aquasuite export file"],["cooling.hwinfo_filter","HWiNFO: only sensors containing (e.g. QUADRO)"],["cooling.hwmon_root","hwmon folder"]]],
+ ["Safety",[["safety.enabled","Stop mining when a limit is crossed","chk"],["safety.gpu_temp_max","Max GPU temp (°C)","num"],["safety.coolant_temp_max","Max coolant temp (°C)","num"],
+   ["safety.flow_min_lph","Min flow (L/h, 0 = off)","num"],["safety.pump_rpm_min","Min pump speed (RPM, 0 = off)","num"],["safety.stale_sensor_seconds","Stop if sensors stop updating for (s, 0 = off)","num"]]],
+ ["Electricity",[["economics.currency","Currency for everything","sel",["CAD:Canadian dollar (CAD)","USD:US dollar (USD)","EUR:Euro (EUR)","GBP:Pound sterling (GBP)"]],
+   ["economics.plan","Plan","sel",["flat:My own flat rate","tou:Ontario Time-of-Use","ulo:Ontario Ultra-Low Overnight","tier1:Ontario Tiered 1","tier2:Ontario Tiered 2"]],
+   ["economics.flat_rate","Flat rate per kWh, all-in (in your currency)","num"],["economics.extra_per_kwh","Ontario: delivery + other per kWh (in your currency)","num"],["economics.hst","Ontario: add HST 13%","chk"],
+   ["economics.oer","Ontario: Electricity Rebate 15.7%","chk"],["economics.system_overhead_w","Extra PC power while mining (W)","num"]]],
+ ["Earnings",[["node.url","Meowcoin node RPC, e.g. http://127.0.0.1:8819"],["node.user","RPC user"],["node.password","RPC password (generated if empty)"],
+   ["node.wallet","Count blocks found from the node's wallet","chk"],["economics.manual_price_cad","Fixed MEWC price in CAD (0 = live from nonkyc.io, CoinGecko as backup)","num"]]],
+ ["Alerts",[["ntfy.url","ntfy topic URL (e.g. https://ntfy.sh/your-topic)"],["ntfy.token","ntfy token"],["ntfy.events","Send to ntfy","evs"],
+   ["matrix.homeserver","Matrix homeserver (e.g. https://matrix.example.com)"],["matrix.room_id","Matrix room ID (!abc123:example.com)"],
+   ["matrix.access_token","Matrix access token (of a bot account in that room)"],["matrix.events","Send to Matrix","evs"],
+   ["summary.enabled","Daily summary (hours mined, MEWC, blocks, power cost, problems)","chk"],["summary.time","Send the summary at (24 h, this PC's time)"]]],
+ ["GPU tuning lookup",[["lookup.hashrate_no_key","hashrate.no API key (free: log in at hashrate.no, Account → API key; 100 lookups a month)"],
+   ["lookup.whattomine_token","WhatToMine API token (optional; used when hashrate.no doesn't list MEWC for a card)"]]],
+ ["Home Assistant",[["mqtt.enabled","Home Assistant via MQTT","chk"],["mqtt.host","MQTT host"],["mqtt.port","MQTT port","num"],["mqtt.user","MQTT user"],["mqtt.password","MQTT password"]]],
+ // ---- Advanced
+ ["Connection & updates",[["access","Who can connect","sel",["lan:Anyone on my network with the token","tailscale:Only over Tailscale (and this PC)"]],
+   ["update_repo","GitHub repo for updates (owner/repo; empty = the one this copy was built from)"],["update_token","GitHub token (only for a private repo)"],["poll_seconds","Update every (seconds)","num"]],"adv"],
+ ["GPU brands",[["gpu.mixed_brands","Use NVIDIA and AMD GPUs together in this PC (untested: check the miner's own GPU list matches the dashboard's numbers)","chk"],
+   ["gpu.nvidia_smi","nvidia-smi path"],["gpu.vram_reserve_mb","Memory Windows keeps back, for the DAG check (MB)","num"]],"adv"],
+ ["Miner (advanced)",[["miner.extra_args","Extra arguments"],["miner.custom_command","Custom command ({wallet} {worker} {pool} {api_port})"],
+   ["miner.api","Stats API","sel",["auto:Automatic","srbminer:SRBMiner HTTP","ethminer:meowpowminer / ethminer","none:None"]],["miner.api_port","API port","num"],
+   ["miner.watchdog_minutes","Alert when the hashrate stays at 0 for (minutes, 0 = off)","num"]],"adv"],
+ ["Auto mode (advanced)",[["auto.mqtt_conditions","Only mine when MQTT topic = value (topic=value, one per line)","cond"],
+   ["auto.nightscreen_file","NightScreen state file (empty = the usual one in %LOCALAPPDATA%\\NightScreen)"],["auto.min_switch_seconds","Minimum seconds between start/stop","num"]],"adv"],
+ ["Node health (advanced)",[["solo.health_stale_tip_minutes","Alert when no new block for (minutes)","num"],["solo.health_disk_min_gb","Alert when the blockchain drive has less than (GB) free","num"]],"adv"],
+ ["Pool stats & estimates",[["pool_stats.url","Pool stats API URL (optional)"],["pool_stats.balance_path","Balance JSON path (e.g. data.balance)"],
+   ["pool_stats.paid_path","Paid JSON path"],["economics.block_reward","Block reward used for estimates (MEWC)","num"]],"adv"],
+ ["Uptime Kuma",[["kuma.push_url","Uptime Kuma push URL (pinged every minute while the agent runs; Kuma alerts you if the PC or agent goes down)"]],"adv"],
+ ["GPU tuning lookup (advanced)",[["lookup.cache_hours","Reuse lookups for (hours, saves your free API calls)","num"]],"adv"],
+ ["Share overclock results",[["oc_share.enabled","Show the Submit button in GPU tuning → Your results (nothing is sent unless you tap Submit twice)","chk"],
+   ["oc_share.url","Collector server (e.g. http://192.168.1.10:8788). Its results also show in the GPU tuning tab"],["oc_share.token","Collector token"],
+   ["oc_share.min_minutes","Only results with at least this many minutes of mining","num"]],"adv"]];
+const EVENTS=[["safety","Safety stop"],["block","Block found"],["stuck","Hashrate stuck at 0"],["crash","Miner crashed"],["node","Node problem"],
+ ["dag","Not enough GPU memory"],["fallback","Switched to the fallback pool"],["auto","Auto mode started / stopped"],["summary","Daily summary"]];
+const PRESETS=[["Elphapex DG2 Mini","scrypt",2.4,530],["VolcMiner D1 Mini Pre","scrypt",2.2,506],["Fluminer L3","scrypt",9.5,1700],
+ ["Elphapex DG Home 1","scrypt",2.1,630],["Goldshell Mini Doge III","scrypt",0.7,400],["Hammer DC02","scrypt",0.105,28],["Hammer DC06","scrypt",0.315,92],
+ ["Hammer DC08","scrypt",0.44,150],["LuckyMiner LG07 Pro","scrypt",0.12,30],
+ ["Bitaxe Naja Duo","sha256",4.4,42],["Hammer Thor X1","sha256",2.5,26],["Hammer BC04","sha256",6,96],["Bitaxe Gamma","sha256",1.2,18],["Avalon Nano 3S","sha256",6,140],["NerdOCTAxe","sha256",9.6,160]];
+const gp=(o,p)=>p.split(".").reduce((a,k)=>a==null?a:a[k],o);
+function sp(o,p,v){const ks=p.split(".");let a=o;for(let i=0;i<ks.length-1;i++){a[ks[i]]=a[ks[i]]||{};a=a[ks[i]]}a[ks[ks.length-1]]=v}
+function buildForm(){
+  $("form").innerHTML=F.map(([title,fs,adv])=>`<div class="fsec" data-adv="${adv?1:0}"><h3>${esc(title)}</h3><div class="f2">`+fs.map(([k,l,t,opt])=>{const v=gp(CFG,k),id="s_"+k.replace(/\./g,"_");
+    if(t==="chk")return`<label class="chk" style="grid-column:1/-1"><input type="checkbox" id="${id}" ${v?"checked":""}> ${esc(l)}</label>`;
+    if(t==="sel")return`<label>${esc(l)}<select id="${id}">${opt.map(o=>{const[a,b]=o.split(":");return`<option value="${a}" ${a===v?"selected":""}>${esc(b)}</option>`}).join("")}</select></label>`;
+    if(t==="list")return`<label style="grid-column:1/-1">${esc(l)}<textarea id="${id}">${esc((v||[]).join("\n"))}</textarea></label>`;
+    if(t==="cond")return`<label style="grid-column:1/-1">${esc(l)}<textarea id="${id}">${esc((v||[]).map(c=>c.topic+"="+c.value).join("\n"))}</textarea></label>`;
+    if(t==="asic")return`<label style="grid-column:1/-1">${esc(l)}<textarea id="${id}" style="min-height:90px;font-size:13px">${esc((v||[]).map(a=>[a.name,a.algo,a.hashrate||"",a.watts||""].join(" | ")).join("\n"))}</textarea></label>
+      <label style="grid-column:1/-1">Add a preset<select id="asicPreset"><option value="">Choose a miner…</option>${PRESETS.map((p,i)=>`<option value="${i}">${esc(p[0])} (${p[1]==="scrypt"?p[2]+" GH/s":p[2]+" TH/s"}, ${p[3]} W)</option>`).join("")}</select></label>`;
+    if(t==="evs")return`<div style="grid-column:1/-1"><div class="mute" style="margin:2px 0">${esc(l)}</div><div class="evs" id="${id}">${EVENTS.map(([e,lb])=>`<label class="chk"><input type="checkbox" value="${e}" ${(v||[]).includes(e)?"checked":""}> ${esc(lb)}</label>`).join("")}</div></div>`;
+    if(t==="prof")return`<div style="grid-column:1/-1"><div class="mute" style="margin:2px 0 6px">${esc(l)}</div><div class="profed" id="${id}">${(v&&v.length?v:[{name:"Stock"}]).map(profCard).join("")}</div>
+      <div class="cbtns"><button type="button" data-profadd="${id}">+ Add a profile</button><button type="button" data-copyfrom="${id}">Copy all profiles</button><button type="button" data-profpaste="${id}">Paste profile lines</button></div>
+      <div class="profpaste" hidden><textarea placeholder="One per line: name | power limit | core offset | memory offset | core clock | memory clock | fan | start command | stop command" style="min-height:70px;font-size:13px"></textarea>
+      <div class="cbtns"><button type="button" class="go" data-profpasteok="${id}">Add these profiles</button></div></div></div>`;
+    return`<label>${esc(l)}<input id="${id}" ${t==="num"?'inputmode="decimal"':""} value="${esc(v)}" autocomplete="off"></label>`}).join("")+`</div></div>`).join("");setTab(SET_TAB);
+  const ap=$("asicPreset");if(ap)ap.addEventListener("change",()=>{const p=PRESETS[ap.value];if(!p)return;const ta=$("s_asics");
+    ta.value=(ta.value.trim()?ta.value.trim()+"\n":"")+[p[0],p[1],p[2],p[3]].join(" | ");ap.value=""});
+  const c=CFG.cooling||{},sens=(S&&S.sensors)||[];
+  $("sensorMap").innerHTML=sens.length?sens.map(s=>`<div class="srow" data-id="${esc(s.id)}"><label>${esc(s.label)}<small>${esc(s.id)} · ${n(s.value,1)} ${esc(s.unit)}</small><input class="sm-name" value="${esc((c.labels||{})[s.id]||"")}" placeholder="${esc(s.label)}"></label>
+    <label>Role<select class="sm-role"><option value="">–</option><option value="coolant" ${c.coolant_sensor===s.id?"selected":""}>Coolant</option><option value="flow" ${c.flow_sensor===s.id?"selected":""}>Flow</option><option value="pump" ${(c.pump_sensors||[]).includes(s.id)?"selected":""}>Pump</option></select></label>
+    <label class="chk" style="font-size:13px"><input type="checkbox" class="sm-hide" ${(c.hidden||[]).includes(s.id)?"checked":""}> hide</label></div>`).join(""):`<p class="mute">No sensors yet. Turn on watercooling above, save, and come back.</p>`;
+}
+function readForm(){const out={};
+  for(const[,fs]of F)for(const[k,,t]of fs){const el=$("s_"+k.replace(/\./g,"_"));if(!el)continue;let v;
+    if(t==="chk")v=el.checked;else if(t==="evs")v=[...el.querySelectorAll("input:checked")].map(x=>x.value);else if(t==="num")v=parseFloat(el.value)||0;else if(t==="list")v=el.value.split("\n").map(x=>x.trim()).filter(Boolean);
+    else if(t==="cond")v=el.value.split("\n").map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.lastIndexOf("=");return{topic:x.slice(0,i).trim(),value:x.slice(i+1).trim()||"ON"}}).filter(c=>c.topic);
+    else if(t==="asic")v=el.value.split("\n").map(x=>x.split("|").map(y=>y.trim())).filter(a=>a[0]).map(a=>{const algo=/^sha/i.test(a[1]||"")?"sha256":"scrypt";
+      return{name:a[0],algo,payout:algo==="sha256"?"zpool":"merged",hashrate:parseFloat(a[2])||0,watts:parseFloat(a[3])||0}});
+    else if(t==="prof")v=readProfiles(el);
+    else v=el.value;sp(out,k,v)}
+  const labels={},hidden=[],pumps=[];let cool="",flow="";
+  document.querySelectorAll("#sensorMap .srow").forEach(r=>{const id=r.dataset.id,nm=r.querySelector(".sm-name").value.trim(),role=r.querySelector(".sm-role").value;
+    if(nm)labels[id]=nm;if(r.querySelector(".sm-hide").checked)hidden.push(id);if(role==="coolant")cool=id;if(role==="flow")flow=id;if(role==="pump")pumps.push(id)});
+  if(document.querySelector("#sensorMap .srow"))Object.assign(out.cooling=out.cooling||{},{labels,hidden,pump_sensors:pumps,coolant_sensor:cool,flow_sensor:flow});
+  return out}
+async function openSettings(){$("appConn").hidden=!IN_APP;$("sUrl").value=BASE;$("sTok").value=TOKEN;renderRigs();loadBackups();
+  renderPn();$("testMsg").textContent="";$("pairBox").hidden=true;$("pairShow").textContent="Show this rig's QR code";
+  $("rigScan").hidden=!(IN_APP&&window.HPNative.scanQR);$("upInstall").hidden=true;$("upMsg").textContent="";$("tokMsg").textContent="";
+  try{CFG=await api("/api/config")}catch(e){if(!IN_APP){connErr(e);return}}
+  if(CFG)buildForm();setTab(SET_TAB);$("sheet").hidden=false;$("saveMsg").textContent=""}
+let SET_TAB="basic";
+function setTab(t){SET_TAB=t;document.querySelectorAll("#sheet .stabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t===t));
+  document.querySelectorAll("#sheet [data-adv]").forEach(el=>el.hidden=(el.dataset.adv==="1")!==(t==="adv"));
+$("advNote").hidden=t!=="adv";
+  document.querySelectorAll("#sheet .basiconly").forEach(el=>el.hidden=t==="adv")}
+document.querySelector("#sheet .stabs").addEventListener("click",e=>{const b=e.target.closest("button[data-t]");if(b)setTab(b.dataset.t)});
+$("openSettings").addEventListener("click",openSettings);
+$("closeSettings").addEventListener("click",()=>$("sheet").hidden=true);
+$("sheet").addEventListener("click",e=>{if(e.target.id==="sheet")$("sheet").hidden=true});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("sheet").hidden=true});
+$("saveSettings").addEventListener("click",async()=>{
+  if(IN_APP&&($("sUrl").value.trim()!==BASE||$("sTok").value.trim()!==TOKEN))setConn($("sUrl").value,$("sTok").value);
+  if(!CFG){await poll();$("saveMsg").textContent=S?"Connected.":"Couldn't connect.";return}
+  try{await api("/api/config","POST",readForm());CFG=await api("/api/config");$("saveMsg").textContent="Saved.";await poll()}catch(e){$("saveMsg").textContent="Save failed: "+e.message}});
+
+// per-GPU profile
+$("gpuList").addEventListener("change",e=>{const sel=e.target.closest("select[data-gpu]");if(sel)act("/api/profile",{gpu:sel.dataset.gpu,name:sel.value})});
+// rigs
+$("rigScan").addEventListener("click",()=>scanQR(m=>{renderRigs();if(m)$("saveMsg").textContent=m;if(/^Added/.test(m||""))$("sheet").hidden=true}));
+$("rigAdd").addEventListener("click",()=>{$("rigAddBox").hidden=!$("rigAddBox").hidden});
+$("raSave").addEventListener("click",()=>{const r=parsePair($("raUrl").value);if(!r){$("saveMsg").textContent="Enter the rig's address.";return}
+  if($("raTok").value.trim())r.token=$("raTok").value.trim();if($("raName").value.trim())r.name=$("raName").value.trim();
+  if(!IN_APP&&new URL(r.url).host===location.host)r.url="";addRig(r);$("rigAddBox").hidden=true;$("sheet").hidden=true;["raUrl","raTok","raName"].forEach(i=>$(i).value="");renderRigs()});
+$("rigList").addEventListener("click",e=>{const rn=e.target.closest("[data-rename]"),rm=e.target.closest("[data-remove]");
+  if(rn){const i=+rn.dataset.rename,nm=prompt("Name for this rig",RIGS[i].name||"");if(nm!=null){RIGS[i].name=nm.trim();saveRigs();renderRigs()}}
+  if(rm){const i=+rm.dataset.remove;if(rm.dataset.sure!=="1"){rm.dataset.sure="1";rm.textContent="Tap again to remove";return}
+    const gone=RIGS.splice(i,1)[0];if(IN_APP&&gone.url&&!RIGS.some(r=>r.url===gone.url))try{window.HPNative.forgetAgent(gone.url)}catch(e){}
+    CUR_I=Math.min(CUR_I,Math.max(0,RIGS.length-1));saveRigs();renderRigs();if(RIGS.length)selectRig(CUR_I);else{S=null;connErr(new Error("auth"))}}});
+// security
+function renderPn(){const ok=IN_APP&&window.HPNative&&window.HPNative.setNotifyConfig;$("pnBox").hidden=!ok;if(!ok)return;const on=pnEvents();
+  $("pnList").innerHTML=EVENTS.map(([e,lb])=>`<label class="chk"><input type="checkbox" value="${e}" ${on.includes(e)?"checked":""}> ${esc(lb)}</label>`).join("");$("pnMsg").textContent=""}
+$("pnList").addEventListener("change",()=>{store.set("notify.events",[...$("pnList").querySelectorAll("input:checked")].map(x=>x.value));pushNotify();
+  $("pnMsg").textContent=pnEvents().length?"Saved.":"Phone notifications are off."});
+$("pnTest").addEventListener("click",()=>{try{window.HPNative.testNotification();$("pnMsg").textContent="Sent. If nothing showed up, allow notifications for Meow Phone in Android settings."}catch(e){$("pnMsg").textContent="Failed: "+e.message}});
+$("testAlert").addEventListener("click",async()=>{$("testMsg").textContent="Sending…";try{await api("/api/test/alert","POST",{event:"safety"});
+  $("testMsg").textContent="Sent as a safety alert to ntfy and Matrix (if set up and ticked), and to phones within ~15 min. Save first if you just changed these."}catch(e){$("testMsg").textContent="Failed: "+e.message}});
+$("testSummary").addEventListener("click",async()=>{$("testMsg").textContent="Sending…";try{await api("/api/summary/now","POST",{});$("testMsg").textContent="Summary sent."}catch(e){$("testMsg").textContent="Failed: "+e.message}});
+// pairing QR code for the selected rig, drawn by that rig's agent (works on the phone and in a PC browser)
+async function showPair(why){const box=$("pairBox");box.hidden=false;$("pairQr").innerHTML="";$("pairTxt").textContent="Loading…";
+  try{const r=await api("/api/pair");$("pairQr").innerHTML=r.svg||"";
+    $("pairTxt").innerHTML=(why?esc(why)+" ":"")+(r.svg?"Scan it with the other phone's Meow Phone app (Settings → Scan a rig's QR code) or its camera.":"This agent can't draw QR codes (pip install qrcode); type this link on the other phone instead:")+`<br><code>${esc(r.link)}</code>`;
+    $("pairShow").textContent="Hide the QR code"}catch(e){$("pairTxt").textContent="Couldn't get it: "+e.message}}
+$("pairShow").addEventListener("click",()=>{if(!$("pairBox").hidden){$("pairBox").hidden=true;$("pairShow").textContent="Show this rig's QR code";return}showPair()});
+$("tokRegen").addEventListener("click",async e=>{const b=e.target;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Tap again: every other phone will need the new QR code";return}
+  b.dataset.sure="";b.textContent="Make a new access token";
+  try{const r=await api("/api/token/regenerate","POST",{});TOKEN=r.token;RIGS[CUR_I].token=r.token;saveRigs();
+    $("tokMsg").textContent="New token: "+r.token+" (this app already uses it).";setTab("basic");showPair("New token made. This device already uses it.");$("pairBox").scrollIntoView({block:"center"})}catch(err){$("tokMsg").textContent="Couldn't change it: "+err.message}});
+// backup & restore
+async function loadBackups(){try{const l=await api("/api/backups");
+  $("bkList").innerHTML=l.slice(0,6).map(f=>`<p><span class="num" style="font-size:12px">${esc(f.replace(/^config-|\.json$/g,""))}</span><button class="sbtn" type="button" data-bk="${esc(f)}">Restore</button></p>`).join("")}catch(e){$("bkList").innerHTML=""}}
+$("bkList").addEventListener("click",async e=>{const b=e.target.closest("[data-bk]");if(!b)return;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Tap again to restore";return}
+  try{await api("/api/restore","POST",{file:b.dataset.bk});$("bkMsg").textContent="Restored. Settings reloaded.";CFG=await api("/api/config");buildForm();loadBackups()}catch(err){$("bkMsg").textContent="Restore failed: "+err.message}});
+$("bkDown").addEventListener("click",async()=>{try{const t=await rawApi("/api/backup");const nm=(JSON.parse(t).rig_name||"rig").replace(/[^\w-]+/g,"-");
+  saveText(`meow-phone-backup-${nm}-${new Date().toISOString().slice(0,10)}.json`,"application/json",t,$("bkMsg"))}catch(e){$("bkMsg").textContent="Backup failed: "+e.message}});
+$("bkNow").addEventListener("click",async()=>{try{const r=await api("/api/backup/now","POST",{});$("bkMsg").textContent="Saved on the PC: "+r.file;loadBackups()}catch(e){$("bkMsg").textContent="Failed: "+e.message}});
+$("bkFile").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;
+  try{const data=JSON.parse(await f.text());await api("/api/restore","POST",{config:data,keep_token:true});$("bkMsg").textContent="Restored from "+f.name+".";
+    CFG=await api("/api/config");buildForm();loadBackups()}catch(err){$("bkMsg").textContent="Restore failed: "+err.message}finally{e.target.value=""}});
+// updates
+$("upCheck").addEventListener("click",async()=>{$("upMsg").textContent="Checking…";$("upInstall").hidden=true;
+  try{const u=await api("/api/update/check");if(u.error){$("upMsg").textContent=u.error;return}
+    $("upMsg").textContent=u.newer?`Build ${u.build} is available (you have ${u.current}).`:`You're up to date (build ${u.current}).`;$("upInstall").hidden=!u.newer}
+  catch(e){$("upMsg").textContent="Check failed: "+e.message}});
+$("upInstall").addEventListener("click",async()=>{$("upMsg").textContent="Downloading and installing… the agent restarts by itself.";
+  try{const r=await api("/api/update/install","POST",{});$("upMsg").textContent=r.ok?`Installing build ${r.build}. Reconnecting in a few seconds…`:"Update failed: "+r.error;$("upInstall").hidden=true}
+  catch(e){$("upMsg").textContent="Update failed: "+e.message}});
+// earnings CSV
+$("csvBtn").addEventListener("click",async()=>{try{const t=await rawApi("/api/earnings.csv");saveText(`mewc-earnings-${new Date().toISOString().slice(0,10)}.csv`,"text/csv",t,$("csvMsg"))}
+  catch(e){$("csvMsg").textContent="Couldn't download: "+e.message}});
+
+// ---------------- GPU tuning tab (hashrate.no + WhatToMine lookups, done by the agent)
+function copyText(t,btn){const done=ok=>{if(!btn)return;const o=btn.dataset.label||btn.textContent;btn.dataset.label=o;btn.textContent=ok?"Copied":"Long-press the text to copy";setTimeout(()=>btn.textContent=o,1800)};
+  const fb=()=>{const ta=document.createElement("textarea");ta.value=t;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;top:0;opacity:0";document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand("copy")}catch(e){}ta.remove();done(ok)};
+  if(IN_APP&&window.HPNative.copyText){try{window.HPNative.copyText(t);done(true);return}catch(e){}}
+  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(()=>done(true),fb);else fb()}
+$("form").addEventListener("click",e=>{const b=e.target.closest("button[data-copyfrom]");if(!b)return;const el=$(b.dataset.copyfrom);copyText(el.classList.contains("profed")?readProfiles(el).map(profToLine).join("\n"):el.value,b)});
+// ---- overclock profile editor: one labelled box per setting (empty = leave that setting alone)
+const PROF_FIELDS=[["power_limit","Power limit","W","e.g. 200","Caps the card's power draw. Works with every miner (nvidia-smi, needs the agent run as Administrator)."],
+ ["core_clock","Core clock lock","MHz","e.g. 1800","Locks the GPU core at this speed. Works with every miner (nvidia-smi, admin). The tested beta setup uses only this."],
+ ["mem_clock","Memory clock lock","MHz","e.g. 9501","Locks the memory clock. Works with every miner on newer NVIDIA cards (nvidia-smi, admin)."],
+ ["core_offset","Core offset","+/− MHz","e.g. 150","Adds to / subtracts from the core clock. Only SRBMiner, or MSI Afterburner when it's running."],
+ ["mem_offset","Memory offset","+/− MHz","e.g. 1000","Adds to the memory clock. Only SRBMiner, or MSI Afterburner when it's running."],
+ ["fan","Fan","%","e.g. 60","Fixed fan speed. Only SRBMiner, or MSI Afterburner. Leave empty for watercooled cards."]];
+function profCard(p){p=p||{};
+  return`<div class="pcard"><div class="f2"><label>Profile name<input data-pk="name" value="${esc(p.name||"")}" placeholder="e.g. Core lock 1800" autocomplete="off"></label>
+    ${PROF_FIELDS.map(([k,lb,u,ph,help])=>`<label><span>${esc(lb)} <span class="mute">(${esc(u)})</span></span><input data-pk="${k}" value="${esc(p[k]??"")}" placeholder="${esc(ph)}" inputmode="${k.endsWith("offset")?"text":"numeric"}" autocomplete="off"><small class="mute">${esc(help)}</small></label>`).join("")}
+    <label style="grid-column:1/-1"><span>Command when mining starts <span class="mute">(optional)</span></span><input data-pk="command" value="${esc(p.command||"")}" placeholder='e.g. "C:\\Program Files (x86)\\MSI Afterburner\\MSIAfterburner.exe" -Profile2' autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label style="grid-column:1/-1"><span>Command when mining stops <span class="mute">(optional)</span></span><input data-pk="stop_command" value="${esc(p.stop_command||"")}" placeholder="e.g. switch back to your normal Afterburner profile" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div>
+    <div class="cbtns"><button type="button" data-profdel>Remove this profile</button></div></div>`}
+function readProfiles(el){return[...el.querySelectorAll(".pcard")].map(c=>{const o={};c.querySelectorAll("[data-pk]").forEach(i=>o[i.dataset.pk]=i.value.trim().replace(/\|/g,"/"));return o}).filter(o=>o.name)}
+const profToLine=p=>{const f=[p.name,p.power_limit,p.core_offset,p.mem_offset,p.core_clock,p.mem_clock,p.fan,p.command,p.stop_command].map(x=>x??"");while(f.length>1&&f[f.length-1]==="")f.pop();return f.join(" | ")};
+const parseProfLines=t=>t.split("\n").map(x=>x.split("|").map(y=>y.trim())).filter(a=>a[0]).map(a=>({name:a[0],power_limit:a[1]||"",core_offset:a[2]||"",mem_offset:a[3]||"",core_clock:a[4]||"",mem_clock:a[5]||"",fan:a[6]||"",command:a[7]||"",stop_command:a[8]||""}));
+$("form").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.profadd){$(b.dataset.profadd).insertAdjacentHTML("beforeend",profCard({}));$(b.dataset.profadd).lastElementChild.querySelector("input").focus()}
+  else if(b.hasAttribute("data-profdel")){const c=b.closest(".pcard");if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Tap again to remove";setTimeout(()=>{if(b.isConnected){b.dataset.sure="";b.textContent="Remove this profile"}},3000);return}c.remove()}
+  else if(b.dataset.profpaste){const box=b.closest("div").nextElementSibling;box.hidden=!box.hidden}
+  else if(b.dataset.profpasteok){const box=b.closest(".profpaste"),ps=parseProfLines(box.querySelector("textarea").value);ps.forEach(p=>$(b.dataset.profpasteok).insertAdjacentHTML("beforeend",profCard(p)));box.querySelector("textarea").value="";box.hidden=true}});
+
+function showPage(t){const tune=t==="tune";$("dashPage").hidden=tune;$("tunePage").hidden=!tune;$("pgDash").setAttribute("aria-selected",!tune);$("pgTune").setAttribute("aria-selected",tune);
+  store.set("page",t);if(tune&&!TU_LOADED)lookup(false)}
+$("pgDash").addEventListener("click",()=>showPage("dash"));$("pgTune").addEventListener("click",()=>showPage("tune"));
+const hv=(v,u)=>v==null?"–":n(v,Math.abs(v)<10?2:Math.abs(v)<100?1:0)+(u?" "+u:"");
+const tmoney=v=>v==null?"–":(v<0?"−":"")+(TU.symbol||"$")+n(Math.abs(v),2);
+function tuName(t,coin){return(`${coin} ${hv(t.hashrate,t.unit)} ${t.source==="your server"?"server":t.user||"hr.no"}`).replace(/\|/g,"/").slice(0,48)}
+function profLine(t,coin){const f=[tuName(t,coin),t.power_limit??"",t.core_offset??"",t.mem_offset??"",t.core_clock??"",t.mem_clock??"",t.fan??""].map(x=>String(x));while(f.length>1&&f[f.length-1]==="")f.pop();return f.join(" | ")}
+function srbFlags(t){return[["--gpu-plimit0",t.power_limit],["--gpu-coffset0",t.core_offset],["--gpu-moffset0",t.mem_offset],["--gpu-cclock0",t.core_clock],["--gpu-mclock0",t.mem_clock],["--gpu-fan0",t.fan]].filter(x=>x[1]!=null).map(x=>x[0]+" "+x[1]).join(" ")}
+function ocWarn(t){if(!TU||TU.miner_type==="srbminer"||!(t.core_offset||t.mem_offset))return"";
+  const off=[t.core_offset?`core ${t.core_offset>0?"+":""}${t.core_offset}`:"",t.mem_offset?`memory ${t.mem_offset>0?"+":""}${t.mem_offset}`:""].filter(Boolean).join(" / ");
+  return TU.afterburner?`<p class="note">Offsets (${off} MHz): set them in MSI Afterburner (it's running). The agent sets the power limit and clock locks.</p>`
+    :`<p class="note ocwarn">With ${esc(TU.miner_type)}, the offsets (${off} MHz) will be ignored: MSI Afterburner isn't running and nvidia-smi can't set offsets. Only the power limit and clock locks apply. Start Afterburner with these offsets, or use SRBMiner.</p>`}
+function tuneHtml(t,coin,tags){const i=TUNES.push({t,coin})-1,skip=TU.miner_type!=="srbminer"&&!TU.afterburner;
+  const cell=(l,v,u,sk)=>`<div class="${sk&&v!=null?"skip":""}">${l}<b class="num">${v==null?"–":v+(u||"")}</b></div>`;
+  return`<div class="tuneset"><header><div><b class="num">${hv(t.hashrate,t.unit)}</b>${tags.map(x=>`<span class="tag ${x[1]||""}">${x[0]}</span>`).join("")}</div><span class="mute">${esc([t.miner,t.user,t.os].filter(Boolean).join(" · "))}</span></header>
+  <div class="ocg">${cell("Power limit",t.power_limit," W")}${cell("Core offset",t.core_offset!=null?(t.core_offset>0?"+":"")+t.core_offset:null,"",skip)}${cell("Core clock",t.core_clock)}${cell("Memory offset",t.mem_offset!=null?(t.mem_offset>0?"+":"")+t.mem_offset:null,"",skip)}${cell("Memory clock",t.mem_clock)}</div>
+  <div class="mute">${t.power!=null?`Power ${n(t.power,0)} W · `:""}${t.profit_cur!=null?`profit ${tmoney(t.profit_cur)}/day`:""}${t.hs&&t.power?` · ${n(t.hs/1e3/t.power,1)} kH/W`:""}${t.rejected_pct!=null?` · ${n(t.rejected_pct,1)}% rejected`:""}${t.crashes?` · ${t.crashes} crashes`:""}${t.memory?` · ${esc(t.memory)}`:""}</div>
+  <pre class="cfg" id="cf${i}">${esc(profLine(t,coin))}</pre>
+  <div class="cbtns"><button type="button" data-copy="${i}">Copy profile line</button><button type="button" data-srb="${i}">Copy SRBMiner flags</button><button type="button" class="go" data-add="${i}">Add to this rig</button></div>${ocWarn(t)}</div>`}
+function sortTunes(a){const k=TU_SORT,ef=t=>t.hs&&t.power?t.hs/t.power:0;return a.slice().sort((x,y)=>k==="hashrate"?(y.hs||0)-(x.hs||0):k==="efficiency"?ef(y)-ef(x):((y.profit_cur??-1e9)-(x.profit_cur??-1e9))||((y.hs||0)-(x.hs||0)))}
+function tagsOf(t){const g=[];if(t.best)g.push(["Most profit"]);if(t.fastest)g.push(["Fastest","alt"]);g.push([t.source||"hashrate.no","alt"]);return g}
+function renderTune(){if(!TU)return;TUNES=[];
+  $("tuSrc").textContent=(TU.sources||[]).join(" · ")+(TU.calls_this_month!=null?` · ${TU.calls_this_month} hashrate.no calls this month`:"");
+  $("tuErr").innerHTML=Object.entries(TU.errors||{}).map(([k,v])=>`<p class="note">${esc(k)}: ${esc(v)}</p>`).join("");
+  $("tuMsg").textContent=`${TU.gpu} · power ${TU.power_cost_usd!=null?"US$"+n(TU.power_cost_usd,3)+"/kWh":"–"} · ${TU.updated?new Date(TU.updated*1000).toLocaleString():""}`;
+  const rows=TU.rows||[];$("tuMewcCard").hidden=!rows.length;
+  $("tuMewcSub").textContent=TU.on_hashrate_no?"listed on hashrate.no":rows.some(r=>r.source==="WhatToMine")?"from WhatToMine (not on hashrate.no)":"";
+  $("tuRows").innerHTML=`<tr><th>Source</th><th>Hashrate</th><th>Power</th><th>MEWC/day</th><th>Profit/day</th></tr>`+rows.map(r=>`<tr><td>${esc(r.source)}</td><td class="num">${hv(r.hashrate,r.unit)}</td><td class="num">${r.power!=null?n(r.power,0)+" W":"–"}</td><td class="num">${r.mewc_day!=null?n(r.mewc_day,0):"–"}</td><td class="num ${r.profit_cur<0?"neg":r.profit_cur>0?"pos":""}">${tmoney(r.profit_cur)}</td></tr>`).join("");
+  $("tuRowNote").textContent=rows.find(r=>r.note)?.note||"";
+  const ts=sortTunes(TU.tunes||[]);$("tuTuneCard").hidden=false;$("tuCount").textContent=ts.length?ts.length+" tune"+(ts.length>1?"s":""):"";
+  $("tuTunes").innerHTML=ts.map(t=>tuneHtml(t,"MEWC",tagsOf(t))).join("")||`<p class="note">No MEWC overclocks for this card yet (hashrate.no has no MEWC benchmarks for it${(TU.errors||{})["your server"]||!TU.sources.includes("your server")?"":", and your server has no results"}). Your own results below fill this in as you mine.</p>`}
+async function lookup(force){const other=$("tuOther").value.trim(),g=other||$("tuGpu").value||"";$("tuMsg").textContent=force?"Asking hashrate.no and WhatToMine…":"Looking up…";
+  loadOc();try{TU=await api("/api/lookup?gpu="+encodeURIComponent(g)+(force?"&refresh=1":""));TU_LOADED=true;
+    const cur=$("tuGpu").value;$("tuGpu").innerHTML=(TU.rig_gpus||[]).map(x=>`<option ${x===(cur||TU.gpu)?"selected":""}>${esc(x)}</option>`).join("");renderTune()}
+  catch(e){$("tuMsg").textContent="Lookup failed: "+e.message}}
+$("tuGo").addEventListener("click",()=>lookup(false));
+$("tuOther").addEventListener("keydown",e=>{if(e.key==="Enter")lookup(false)});
+$("tuGpu").addEventListener("change",()=>{$("tuOther").value="";lookup(false)});
+$("tuRefresh").addEventListener("click",e=>{const b=e.target;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Tap again: uses 2 of your hashrate.no calls";setTimeout(()=>{b.dataset.sure="";b.textContent="Refresh from the sites"},4000);return}
+  b.dataset.sure="";b.textContent="Refresh from the sites";lookup(true)});
+$("tuSort").addEventListener("click",e=>{const o=["profit","hashrate","efficiency"];TU_SORT=o[(o.indexOf(TU_SORT)+1)%3];e.target.textContent="Sort tunes: "+TU_SORT;renderTune()});
+$("tunePage").addEventListener("click",async e=>{const b=e.target.closest("button[data-copy],button[data-srb],button[data-add]");if(!b)return;
+  const x=TUNES[+(b.dataset.copy??b.dataset.srb??b.dataset.add)];if(!x)return;
+  if(b.dataset.copy!=null)return copyText(profLine(x.t,x.coin),b);
+  if(b.dataset.srb!=null)return copyText(srbFlags(x.t),b);
+  const t=x.t,p={name:tuName(t,x.coin),power_limit:t.power_limit,core_offset:t.core_offset,mem_offset:t.mem_offset,core_clock:t.core_clock,mem_clock:t.mem_clock,fan:t.fan};
+  try{const r=await api("/api/profile/add","POST",{profile:p});b.textContent=r.updated?"Updated in this rig":"Added: pick it on the dashboard";b.disabled=true;poll()}catch(err){b.textContent="Failed: "+err.message}});
+
+
+// ---- search (same rules as the collector server's page)
+const Q_ALIAS={model:"gpu",card:"gpu",maker:"brand",make:"vendor",hr:"hashrate_mhs",hashrate:"hashrate_mhs",mhs:"hashrate_mhs",watts:"power",w:"power",eff:"efficiency_kh_w",
+  efficiency:"efficiency_kh_w",temp:"gpu_temp_max",gputemp:"gpu_temp_max",memtemp:"mem_temp_max",memorytemp:"mem_temp_max",hotspot:"hotspot_max",junction:"hotspot_max",
+  fan:"fan_avg",util:"util_avg",load:"util_avg",pl:"power_limit",core:"core_offset",coreoffset:"core_offset",mem:"mem_offset",memoffset:"mem_offset",corelock:"core_clock",
+  coreclock:"core_clock",memlock:"mem_clock",memclock:"mem_clock",vram:"vram_mb",day:"date",crash:"crashes"};
+const qnum=v=>{const s=String(v).trim();return/^[-+]?[0-9.]+$/.test(s)?parseFloat(s):null};
+function qparse(q){return(q.match(/-?"[^"]*"|-?\S+/g)||[]).map(tok=>{const neg=tok.length>1&&tok[0]==="-";if(neg)tok=tok.slice(1);
+  const m=tok.match(/^([A-Za-z_]+)(>=|<=|>|<|=|:)(.+)$/);if(m){const f=m[1].toLowerCase();return{neg,f:Q_ALIAS[f]||f,op:m[2],v:m[3].replace(/"/g,"").toLowerCase()}}
+  return{neg,f:null,op:":",v:tok.replace(/"/g,"").toLowerCase()}})}
+function qhit(r,{f,op,v}){for(let x of f?[r[f]]:Object.values(r)){if(x==null)continue;const s=String(x).toLowerCase();
+  if(op===":"&&s.includes(v))return true;if(op==="="&&(s===v||(qnum(x)!=null&&qnum(x)===qnum(v))))return true;
+  if(op!==":"&&op!=="="){let a=qnum(x),b=qnum(v);if(a==null||b==null){if(b!=null)continue;a=s;b=v}
+    if((op===">"&&a>b)||(op===">="&&a>=b)||(op==="<"&&a<b)||(op==="<="&&a<=b))return true}}return false}
+const qmatch=(r,terms)=>terms.every(tm=>qhit(r,tm)!==tm.neg);
+// ---- your own overclock results
+let OC=null;
+const setTxt=x=>["power_limit","core_offset","mem_offset","core_clock","mem_clock","fan"].map(k=>x.settings[k]==null?null:({power_limit:"PL ",core_offset:"core ",mem_offset:"mem ",core_clock:"core lock ",mem_clock:"mem lock ",fan:"fan "})[k]+((k.endsWith("offset")&&x.settings[k]>0)?"+":"")+x.settings[k]+(k==="power_limit"?" W":k==="fan"?"%":"")).filter(Boolean).join(" · ")||"stock";
+let OC_SHOWN=[];
+async function loadOc(){try{OC=await api("/api/oc/results")}catch(e){$("ocMsg").textContent="Couldn't load: "+e.message;return}renderOc()}
+function renderOc(){
+  const terms=qparse($("ocSearch").value||"");
+  const rs=OC_SHOWN=(OC.results||[]).filter(x=>qmatch(Object.assign({hashrate_mhs:x.hashrate?+(x.hashrate/1e6).toFixed(2):null},x,x.settings,{settings:undefined}),terms));$("ocSub").textContent=(OC.results||[]).length?`${rs.length} of ${OC.results.length} tunes measured on this rig`:"measured on this rig";
+  $("ocList").innerHTML=rs.length?rs.map((x,i)=>`<div class="tuneset"><header><div><b class="num">${n(x.hashrate/1e6,2)} MH/s</b>${x.ready?"":`<span class="tag alt">needs ${n(OC.min_minutes-x.minutes,0)} more min</span>`}${x.submitted?`<span class="tag alt">submitted</span>`:""}</div>
+    <span class="mute">${esc(((x.brand?x.brand+" ":"")+(x.gpu||"")).replace("NVIDIA GeForce ",""))} · ${esc(x.miner)} · ${esc(x.profile||"")} · ${esc(x.date||"")}</span></header>
+    <div class="mute">${esc(setTxt(x))}${x.offsets&&x.offsets!=="none"?` · offsets ${esc(x.offsets)}`:""}</div>
+    <div class="mute">${x.power!=null?n(x.power,0)+" W · ":""}${x.efficiency_kh_w!=null?n(x.efficiency_kh_w,1)+" kH/W · ":""}${x.core_clock_avg?"real clocks "+x.core_clock_avg+"/"+x.mem_clock_avg+" MHz · ":""}${x.gpu_temp_max!=null?"GPU "+n(x.gpu_temp_avg,0)+"/"+n(x.gpu_temp_max,0)+"°C · ":""}${x.mem_temp_max!=null?"memory "+n(x.mem_temp_max,0)+"°C · ":""}${x.hotspot_max!=null?"hotspot "+n(x.hotspot_max,0)+"°C · ":""}${n(x.minutes/60,1)} h · ${x.accepted+x.rejected?n(x.rejected/(x.accepted+x.rejected)*100,1)+"% rejected · ":""}${x.crashes} crash${x.crashes===1?"":"es"}</div>
+    ${x.offsets&&x.offsets.startsWith("ignored")?`<p class="note ocwarn">Measured without the offsets (MSI Afterburner wasn't running).</p>`:""}
+    <div class="cbtns"><button type="button" data-occopy="${i}">Copy profile line</button>${OC.share_enabled&&x.ready?`<button type="button" class="sbtn warnb" data-ocsub="${i}">Submit</button>`:""}<button type="button" data-ocdel="${i}">Delete</button></div></div>`).join("")
+   :`<p class="note">Nothing yet. Mine for ${n(OC.min_minutes,0)} minutes with a profile and it shows up here.</p>`;
+  $("ocMsg").textContent=OC.share_enabled?`Submit sends to ${OC.share_url||"(no server set)"}: GPU model, settings, miner, driver and the numbers above. No wallet, rig name or IP.`:"Submitting is off (Settings → Share overclock results)."}
+$("ocSearch").addEventListener("input",()=>{if(OC)renderOc()});
+$("ocList").addEventListener("click",async e=>{const b=e.target.closest("button");if(!b||!OC_SHOWN)return;const x=OC_SHOWN[+(b.dataset.occopy??b.dataset.ocsub??b.dataset.ocdel)];if(!x)return;
+  if(b.dataset.occopy!=null){const st=x.settings;return copyText([`MEWC mine ${n(x.hashrate/1e6,2)} MH/s`,st.power_limit??"",st.core_offset??"",st.mem_offset??"",st.core_clock??"",st.mem_clock??"",st.fan??""].map(String).join(" | ").replace(/( \|\s*)+$/,""),b)}
+  if(b.dataset.sure!=="1"){b.dataset.sure="1";const o=b.textContent;b.textContent=b.dataset.ocsub!=null?"Tap again to send":"Tap again to delete";setTimeout(()=>{if(b.isConnected){b.dataset.sure="";b.textContent=o}},4000);return}
+  b.disabled=true;
+  if(b.dataset.ocsub!=null){const r=await api("/api/oc/submit","POST",{ids:[x.id]}).catch(err=>({ok:false,error:err.message}));await loadOc();$("ocMsg").textContent=r.ok?"Sent.":"Not sent: "+r.error}
+  else{await api("/api/oc/delete","POST",{ids:[x.id]}).catch(()=>{});loadOc()}});
+$("ocExport").addEventListener("click",async e=>{try{const r=await api("/api/oc/export");copyText(JSON.stringify(r,null,1),e.target)}catch(err){$("ocMsg").textContent="Failed: "+err.message}});
+if(store.get("page","dash")==="tune")showPage("tune");
+
+if(!TOKEN||(IN_APP&&!BASE))connErr(new Error("auth"));
+pushNotify();
+poll().then(pollSlow);
+}
+</script>
+</body>
+</html>

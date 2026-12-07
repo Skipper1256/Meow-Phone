@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.application'
+}
+
+// GitHub Actions sets GITHUB_RUN_NUMBER, so every build gets a higher version and installs over the last one
+def buildNumber = Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
+
+android {
+    namespace 'app.meowphone'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'app.meowphone'
+        minSdk 26
+        targetSdk 34
+        versionCode buildNumber
+        versionName "0.${buildNumber}-beta"
+    }
+
+    // Signing key: from GitHub Secrets (see README, "Signing the phone app"). Never kept in the repo.
+    // Without the secrets the APK is signed with a throwaway debug key, and each build would need
+    // the old app uninstalled first (Android only updates an app signed with the same key).
+    def ks = System.getenv("MEOW_KEYSTORE_FILE")
+    def haveKey = ks != null && new File(ks).exists()
+    signingConfigs {
+        if (haveKey) {
+            release {
+                storeFile file(ks)
+                storePassword System.getenv("MEOW_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("MEOW_KEY_ALIAS")
+                keyPassword System.getenv("MEOW_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig haveKey ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        // Sideloaded app: don't fail the build over Play Store rules
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+    // In-app QR scanner (Google code scanner: no camera permission, Google Play services does the scanning)
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+    // Background check for alerts (phone notifications), every 15 minutes
+    implementation 'androidx.work:work-runtime:2.9.1'
+}

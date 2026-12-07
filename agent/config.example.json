@@ -1,0 +1,186 @@
+{
+  "listen": "0.0.0.0",
+  "port": 8787,
+  "token": "(created automatically on first run)",
+  "rig_name": "My rig",
+  "poll_seconds": 5,
+  "access": "lan",
+  "minimize_to_tray": true,
+  "start_hidden": false,
+  "update_repo": "",
+  "update_token": "",
+  "show_windows": false,
+  "miner": {
+    "type": "srbminer",
+    "path": "/opt/srbminer/SRBMiner-MULTI",
+    "pool": "stratum+tcp://127.0.0.1:3333",
+    "wallet": "",
+    "worker": "rig1",
+    "password": "x",
+    "extra_args": "",
+    "custom_command": "",
+    "api": "auto",
+    "api_port": 21550,
+    "target": "auto",
+    "watchdog_minutes": 3,
+    "warmup_seconds": 120,
+    "auto_restart": true,
+    "fallback_pool": ""
+  },
+  "mode": "manual",
+  "auto": {
+    "schedule": "always",
+    "require_profit": false,
+    "min_net_per_day": 0.0,
+    "block_processes": [],
+    "mqtt_conditions": [],
+    "min_switch_seconds": 120,
+    "idle_minutes": 10,
+    "pause_on_fullscreen": true,
+    "nightscreen": "off",
+    "nightscreen_file": ""
+  },
+  "gpu": {
+    "index": 0,
+    "nvidia_smi": "nvidia-smi",
+    "reset_on_stop": true,
+    "active_profile": "",
+    "vendor": "auto",
+    "mixed_brands": false,
+    "devices": "",
+    "vram_reserve_mb": 100,
+    "assign": {},
+    "profiles": [
+      {
+        "name": "Stock",
+        "power_limit": "",
+        "core_offset": "",
+        "mem_offset": "",
+        "core_clock": "",
+        "mem_clock": "",
+        "fan": "",
+        "command": "",
+        "stop_command": ""
+      }
+    ]
+  },
+  "solo": {
+    "node_path": "/usr/local/bin/meowcoind",
+    "node_args": "-server=1 -rpcuser={rpcuser} -rpcpassword={rpcpass} -rpcport={rpcport} -rpcallowip=127.0.0.1 -miningaddress={wallet}",
+    "datadir": "",
+    "wait_for_sync": true,
+    "stratum_command": "python3 /opt/Meowcoin-Stratum-Proxy/stratum_proxy.py --address {wallet} --rpc-host 127.0.0.1 --rpc-port {rpcport} --rpc-user {rpcuser} --rpc-pass {rpcpass} --stratum-port {stratum_port}",
+    "stratum_port": 3333,
+    "keep_running": true,
+    "health_checks": true,
+    "health_no_peers_minutes": 5,
+    "health_behind_blocks": 5,
+    "health_stale_tip_minutes": 20,
+    "health_disk_min_gb": 5
+  },
+  "cooling": {
+    "enabled": false,
+    "source": "auto",
+    "hwmon_root": "/sys/class/hwmon",
+    "aquasuite_xml_path": "C:/aquasuite/export.xml",
+    "hwinfo_filter": "",
+    "labels": {},
+    "hidden": [],
+    "coolant_sensor": "",
+    "flow_sensor": "",
+    "pump_sensors": []
+  },
+  "safety": {
+    "enabled": true,
+    "gpu_temp_max": 83,
+    "coolant_temp_max": 45,
+    "flow_min_lph": 0,
+    "pump_rpm_min": 0,
+    "stale_sensor_seconds": 60,
+    "resume_margin": 3
+  },
+  "asics": [],
+  "node": {
+    "url": "http://127.0.0.1:8819",
+    "user": "meowphone",
+    "password": "",
+    "wallet": true
+  },
+  "pool_stats": {
+    "url": "",
+    "balance_path": "",
+    "paid_path": "",
+    "hashrate_path": "",
+    "unit": "MEWC"
+  },
+  "economics": {
+    "currency": "CAD",
+    "price_source": "coingecko",
+    "manual_price_cad": 0.0,
+    "block_reward": 1500,
+    "block_time_seconds": 120,
+    "scrypt_block_time_seconds": 120,
+    "zpool_fee_pct": 0.5,
+    "network_source": "auto",
+    "manual_network_mhs": 0.0,
+    "system_overhead_w": 0,
+    "plan": "flat",
+    "flat_rate": 0.118,
+    "extra_per_kwh": 0.0,
+    "hst": true,
+    "oer": true
+  },
+  "mqtt": {
+    "enabled": false,
+    "host": "",
+    "port": 1883,
+    "user": "",
+    "password": "",
+    "base_topic": "meow_phone",
+    "discovery_prefix": "homeassistant"
+  },
+  "ntfy": {
+    "url": "",
+    "token": "",
+    "events": [
+      "block",
+      "safety",
+      "crash",
+      "auto",
+      "stuck",
+      "node",
+      "summary"
+    ]
+  },
+  "matrix": {
+    "homeserver": "",
+    "access_token": "",
+    "room_id": "",
+    "events": [
+      "block",
+      "safety",
+      "crash",
+      "stuck",
+      "node",
+      "summary"
+    ]
+  },
+  "kuma": {
+    "push_url": ""
+  },
+  "summary": {
+    "enabled": true,
+    "time": "08:00"
+  },
+  "lookup": {
+    "hashrate_no_key": "",
+    "whattomine_token": "",
+    "cache_hours": 12
+  },
+  "oc_share": {
+    "enabled": false,
+    "url": "",
+    "token": "",
+    "min_minutes": 10
+  }
+}
