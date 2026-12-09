@@ -17,7 +17,7 @@ Run:  python meowphone_agent.py            (creates config.json next to this fil
       python meowphone_agent.py --demo     (simulated rig, to try the dashboard without hardware)
 """
 import argparse, base64, collections, copy, datetime as dt, glob, hashlib, hmac, json, math, os, platform, random, re
-import secrets, shlex, socket, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request
+import secrets, shlex, shutil, socket, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -241,9 +241,9 @@ def http_json(url, data=None, headers=None, timeout=10, method=None):
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8", "replace") or "null")
 
-def run_cmd(args, timeout=10, shell=False):
+def run_cmd(args, timeout=10, shell=False, env=None):
     try:
-        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, shell=shell, creationflags=NO_WINDOW)
+        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, shell=shell, creationflags=NO_WINDOW, env=env)
         return p.returncode, (p.stdout or "") + (p.stderr or "")
     except FileNotFoundError:
         return 127, "not found: %s" % (args if isinstance(args, str) else args[0])
@@ -438,7 +438,7 @@ def toronto_now():
         from zoneinfo import ZoneInfo
         return dt.datetime.now(ZoneInfo("America/Toronto")).replace(tzinfo=None)
     except Exception:
-        u = dt.datetime.utcnow(); y = u.year
+        u = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None); y = u.year
         start = dt.datetime(y, 3, 8 + (6 - dt.date(y, 3, 8).weekday()) % 7, 7)     # 2nd Sunday of March, 2:00 EST = 7:00 UTC
         end = dt.datetime(y, 11, 1 + (6 - dt.date(y, 11, 1).weekday()) % 7, 6)     # 1st Sunday of November, 2:00 EDT = 6:00 UTC
         return u + dt.timedelta(hours=-4 if start <= u < end else -5)
@@ -487,7 +487,8 @@ def mewc_dag(height):
     return epoch, dag, cache, round(dag + cache + DAG_OVERHEAD_MB)
 
 def dag_report(height, gpus, mining, reserve_mb):
-    """Does the DAG fit on each mining GPU, and for roughly how long as it grows (4 x 8 MiB per epoch, ~5 days)."""
+    """Does the DAG fit on each mining GPU, and for roughly how long as it grows (4 x 8 MiB per epoch, ~5 days).
+    mining: True/False for every card, or the set of card indexes the running miner is using (their DAG is already in memory)."""
     if not height or not gpus: return None
     epoch, dag, cache, need = mewc_dag(height)
     grow = 8 * 4 + 0.5                                   # MiB per epoch
@@ -497,12 +498,21 @@ def dag_report(height, gpus, mining, reserve_mb):
     for g in gpus:
         free = g.get("vram_free")
         if free is None: continue
-        # while mining the DAG is already in memory, so what's left is just the free part; otherwise the DAG must fit in it
-        head = (free - reserve_mb) if mining else (free - reserve_mb - need)
+        on = (g["index"] in mining) if isinstance(mining, (set, frozenset, list, tuple)) else bool(mining)
+        if on:
+            # The miner is running on this card, so the DAG is already in memory and fits: never "short" here.
+            # What's free is room for the DAG to grow; when that runs out the card is "tight" (it may not fit after a coming epoch).
+            head = free - reserve_mb
+            epochs_left = max(0, int(head // grow))
+            st = "tight" if epochs_left < 6 else "ok"
+            cards.append({"index": g["index"], "name": g.get("name"), "free_mb": free, "total_mb": g.get("vram_total"), "headroom_mb": round(head),
+                          "status": st, "short_mb": 0, "mining": True, "days_left": round(to_next + epochs_left * days_per_epoch)})
+            continue
+        head = free - reserve_mb - need                   # not mining yet: the whole DAG has to fit in what's free
         st = "short" if head < 0 else "tight" if head < grow * 6 else "ok"
         epochs_left = max(0, int(head // grow)) if head >= 0 else 0
         cards.append({"index": g["index"], "name": g.get("name"), "free_mb": free, "total_mb": g.get("vram_total"), "headroom_mb": round(head),
-                      "status": st, "short_mb": round(-head) if head < 0 else 0,
+                      "status": st, "short_mb": round(-head) if head < 0 else 0, "mining": False,
                       "days_left": round(to_next + epochs_left * days_per_epoch) if head >= 0 else 0})
     return {"epoch": epoch, "dag_mb": round(dag), "cache_mb": round(cache), "need_mb": need, "grow_mb_per_epoch": grow,
             "days_per_epoch": round(days_per_epoch, 1), "next_epoch_days": round(to_next, 1), "reserve_mb": reserve_mb,
@@ -1266,6 +1276,7 @@ class Chain:
         self.fx = {"CAD": 1.0}                                                    # units of each display currency per 1 CAD
         self.fx_boc, self.fx_info = {}, {}
         self.seen_tx, self.first_scan = set(), True
+        self.mined_txs = None      # [(txid, unix time, amount)] of every block reward in the node's wallet
 
     def _prices(self, e):
         """LTC / DOGE / BTC in CAD: median of Coinbase, Kraken and CoinGecko. MEWC: nonkyc.io, CoinGecko as fallback."""
@@ -1419,6 +1430,8 @@ class Chain:
                     for t in new: notify("block", "Block found! +%s MEWC" % t.get("amount"), "Solo block at height %s" % t.get("blockheight", "?"))
                 self.seen_tx |= {t.get("txid") for t in mined}; self.first_scan = False
                 last = max((t.get("time", 0) for t in mined), default=0)
+                self.mined_txs = [(t.get("txid"), t.get("time") or t.get("blocktime") or 0, fnum(t.get("amount")) or 0)
+                                  for t in mined if t.get("txid")]
                 self.solo = {"blocks": len(mined), "mature": round(total, 4), "immature": round(imm, 4), "last_block": last, "t": time.time()}
                 self.errors.pop("wallet", None)
             except Exception as ex: self.errors["wallet"] = str(ex)[:160]
@@ -1436,7 +1449,24 @@ def running_processes():
     if IS_WIN:
         rc, out = run_cmd(["tasklist", "/FO", "CSV", "/NH"], timeout=10)
         return {l.split('","')[0].strip('"').lower() for l in out.splitlines() if l.startswith('"')}
-    rc, out = run_cmd(["ps", "-eo", "comm="], timeout=10)
+    # Linux (any distro): read /proc. `ps -o comm` cuts names to 15 characters, so long game names never matched.
+    # Each process gives its short name, its full program name, and for Wine/Proton games the Windows .exe name.
+    names = set()
+    try: pids = [d for d in os.listdir("/proc") if d.isdigit()]
+    except OSError: pids = []
+    for pid in pids:
+        try:
+            with open("/proc/%s/comm" % pid, encoding="utf-8", errors="replace") as f: names.add(f.read().strip().lower())
+            with open("/proc/%s/cmdline" % pid, "rb") as f: argv = f.read().split(b"\0")
+            a0 = argv[0].decode("utf-8", "replace") if argv and argv[0] else ""
+            if a0: names.add(re.split(r"[\\/]", a0)[-1].lower())
+            for a in argv[1:3]:                 # wine / proton: "wine C:\\Games\\game.exe" or ".../game.exe"
+                a = a.decode("utf-8", "replace")
+                if a.lower().endswith(".exe"): names.add(re.split(r"[\\/]", a)[-1].lower())
+        except OSError: continue
+    names.discard("")
+    if names: return names
+    rc, out = run_cmd(["ps", "-eo", "comm="], timeout=10)     # no /proc (unusual): fall back to ps
     return {l.strip().lower() for l in out.splitlines() if l.strip()}
 
 # ------------------------------------------------------------------ GPU tuning lookup (hashrate.no + WhatToMine)
@@ -1818,8 +1848,56 @@ def input_idle_seconds():
             if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(lii)): return None
             return ((ctypes.windll.kernel32.GetTickCount() - lii.dwTime) & 0xFFFFFFFF) / 1000.0
         except Exception: return None
-    rc, out = run_cmd(["xprintidle"], timeout=3)        # Linux desktops (apt install xprintidle); headless rigs: None
-    return fnum(out.strip()) / 1000.0 if rc == 0 and fnum(out.strip()) is not None else None
+    env, user = linux_desktop()
+    if not env: return None                               # headless rig: nobody can be using it
+    # X11 (and most desktops): xprintidle. GNOME on Wayland (Ubuntu, Fedora, Debian default): Mutter's idle monitor.
+    rc, out = run_cmd(["xprintidle"], timeout=3, env=env) if env.get("DISPLAY") else (1, "")
+    if rc == 0 and fnum(out.strip()) is not None: return fnum(out.strip()) / 1000.0
+    if env.get("DBUS_SESSION_BUS_ADDRESS"):
+        rc, out = run_cmd(as_desktop_user(["gdbus", "call", "--session", "--dest", "org.gnome.Mutter.IdleMonitor",
+                                           "--object-path", "/org/gnome/Mutter/IdleMonitor/Core",
+                                           "--method", "org.gnome.Mutter.IdleMonitor.GetIdletime"], user), timeout=3, env=env)
+        m = re.search(r"(\d+)\s*,?\s*\)", out) if rc == 0 else None     # "(uint64 4523,)"
+        if m: return int(m.group(1)) / 1000.0
+    return None
+
+_DESKTOP = {"t": 0, "env": None, "user": None}
+def linux_desktop():
+    """(environment for talking to the logged-in desktop, its user name) or (None, None) on a headless rig.
+    Works when the agent runs as your user and when it runs as root (a systemd service): then it borrows DISPLAY,
+    XAUTHORITY and the session bus from a desktop process. Any distro, X11 or Wayland."""
+    if IS_WIN: return None, None
+    if time.time() - _DESKTOP["t"] < 60: return _DESKTOP["env"], _DESKTOP["user"]
+    keys = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
+    env, user = None, None
+    if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+        env = dict(os.environ)
+        try:
+            import pwd; user = pwd.getpwuid(os.getuid()).pw_name
+        except Exception: user = None
+    else:
+        try: pids = [d for d in os.listdir("/proc") if d.isdigit()]
+        except OSError: pids = []
+        for pid in pids:
+            try:
+                st = os.stat("/proc/%s" % pid)
+                if st.st_uid < 1000 or (os.geteuid() != 0 and st.st_uid != os.geteuid()): continue
+                with open("/proc/%s/environ" % pid, "rb") as f: raw = f.read().split(b"\0")
+            except OSError: continue
+            e = dict(x.decode("utf-8", "replace").split("=", 1) for x in raw if b"=" in x)
+            if e.get("DISPLAY") or e.get("WAYLAND_DISPLAY"):
+                env = dict(os.environ, **{k: e[k] for k in keys if e.get(k)})
+                try:
+                    import pwd; user = pwd.getpwuid(st.st_uid).pw_name
+                except Exception: user = None
+                break
+    _DESKTOP.update(t=time.time(), env=env, user=user)
+    return env, user
+
+def as_desktop_user(cmd, user):
+    """Run a session-bus command as the desktop's user when the agent is root (the user's bus refuses root)."""
+    if user and not IS_WIN and os.geteuid() == 0 and user != "root" and shutil.which("runuser"): return ["runuser", "-u", user, "--"] + cmd
+    return cmd
 
 AGENT_BOOT = int(time.time())    # lets the phone tell an agent restart (alert ids start again at 0)
 
@@ -1832,8 +1910,9 @@ def read_nightscreen(path=""):
     except OSError: return {"state": None, "fresh": False}
 
 def fullscreen_app():
-    """Name of the window filling the screen (a game or a video), or None. Windows only."""
-    if not IS_WIN: return None
+    """Name of the window filling the screen (a game or a video), or None.
+    Windows; Linux on X11 or XWayland (Steam/Proton games run under XWayland) through xprop."""
+    if not IS_WIN: return _fullscreen_x11()
     try:
         import ctypes, ctypes.wintypes as w
         u = ctypes.windll.user32
@@ -1851,6 +1930,18 @@ def fullscreen_app():
         if title.value.startswith("NightScreen"): return None          # NightScreen's own black cover isn't a game
         return title.value or cls.value
     except Exception: return None
+
+def _fullscreen_x11():
+    env, _ = linux_desktop()
+    if not env or not env.get("DISPLAY") or not shutil.which("xprop"): return None
+    rc, out = run_cmd(["xprop", "-root", "_NET_ACTIVE_WINDOW"], timeout=3, env=env)
+    m = re.search(r"window id # (0x[0-9a-f]+)", out) if rc == 0 else None
+    if not m or int(m.group(1), 16) == 0: return None
+    rc, out = run_cmd(["xprop", "-id", m.group(1), "_NET_WM_STATE", "WM_CLASS", "_NET_WM_NAME"], timeout=3, env=env)
+    if rc != 0 or "_NET_WM_STATE_FULLSCREEN" not in out: return None
+    name = re.search(r'_NET_WM_NAME\([^)]*\) = "(.*)"', out) or re.search(r'WM_CLASS\([^)]*\) = "[^"]*", "(.*)"', out)
+    title = name.group(1) if name else "full-screen app"
+    return None if title.startswith("NightScreen") else title
 
 class MQTT:
     def __init__(self, rig):
@@ -2018,7 +2109,7 @@ class Rig:
         if mx.get("homeserver") and mx.get("access_token") and mx.get("room_id") and event in mx.get("events", []):
             threading.Thread(target=send_matrix, args=(mx, "%s: %s%s" % (self.cfg["rig_name"], title, (" – " + msg) if msg else "")), daemon=True).start()
         if event == "block":
-            m = re.search(r"\+([\d.,]+)", title); self.ledger.add_block(fnum(m.group(1)) if m else 0)
+            m = re.search(r"\+([\d.,]+)", title)     # the ledger gets blocks from the wallet itself (sync_blocks)
             self.summary_acc["blocks"] += 1; self.summary_acc["mewc_found"] += (fnum(m.group(1)) if m else 0) or 0
         LOG.add("warn" if event in ALERT_EVENTS else "info", title + (" – " + msg if msg else ""))
         if event in ALERT_EVENTS: write_alert(event, title, msg)
@@ -2142,11 +2233,12 @@ class Rig:
         self.gpu.read()
         sel = set(self.gpu.selected())
         rep = dag_report(h, [g for g in self.gpu.all if g["index"] in sel], False, self.cfg["gpu"].get("vram_reserve_mb", 850))
-        for c in (rep or {}).get("gpus", []):
-            if c["status"] == "short":
-                self.notify("dag", "GPU %s doesn't have room for the MEWC DAG" % c["index"],
-                            "needs about %s MB, %s MB free: %s MB short. Close programs using the GPU (browsers, launchers), "
-                            "or plug the monitor into the motherboard." % (rep["need_mb"], c["free_mb"], c["short_mb"]), "high")
+        # Don't warn straight away: right after a restart Windows may not have freed the old DAG yet, and a miner that
+        # wasn't started by the agent may be holding it. The warning only goes out if the miner still isn't hashing in 90 s.
+        self.dag_pending = [(c["index"], "needs about %s MB, %s MB free: %s MB short. Close programs using the GPU (browsers, launchers), "
+                             "or plug the monitor into the motherboard." % (rep["need_mb"], c["free_mb"], c["short_mb"]))
+                            for c in (rep or {}).get("gpus", []) if c["status"] == "short"]
+        self.dag_pending_t = time.time()
 
     def set_mode(self, mode, who="app"):
         with self.lock:
@@ -2240,6 +2332,16 @@ class Rig:
                 if fnum(e.get(k)) is not None: e[k] = fnum(e[k]) / f
         return e
 
+    def _mewc_per_day(self, hashrate):
+        """(MEWC per day at this hashrate if mining 24 h, how it was worked out). WhatToMine's rate when there is one,
+        otherwise your share of the network hashrate (works with just your own node)."""
+        net = self.chain.net
+        if not hashrate: return None, None
+        if net.get("per_mhs_day"): return hashrate / 1e6 * net["per_mhs_day"], "WhatToMine reward rate"
+        if net.get("nethash"):
+            return hashrate / net["nethash"] * 86400 / (net.get("block_time") or 120) * (net.get("block_reward") or 0), "network share"
+        return None, None
+
     def _economics(self, hashrate, power):
         e, net, price = self._e(), self.chain.net, self.chain.price
         watts = (power or 0) + e.get("system_overhead_w", 0)
@@ -2247,11 +2349,8 @@ class Rig:
                "plan": e.get("plan"), "rate_now": on_now(e), "rates_from": ON_RATES["from"]}
         cost = on_cost(watts, e, self.cfg["auto"].get("schedule", "always") if self.cfg["mode"] == "auto" else "always")
         out.update({"kwh_day": cost["kwh_day"], "cost_day": cost["cost_day"], "hours_day": cost["hours_day"], "avg_rate": cost["avg_rate"]})
-        full = None   # MEWC/day if mining 24 h
-        if hashrate and net.get("per_mhs_day"):
-            full, out["estimate"] = hashrate / 1e6 * net["per_mhs_day"], "WhatToMine reward rate"
-        elif hashrate and net.get("nethash"):
-            full, out["estimate"] = hashrate / net["nethash"] * 86400 / (net.get("block_time") or 120) * net["block_reward"], "network share"
+        full, how = self._mewc_per_day(hashrate)   # MEWC/day if mining 24 h
+        if full: out["estimate"] = how
         if full:
             out["mewc_day"] = full * cost["frac"]; out["mewc_day_full"] = full
             out["solo_days_per_block"] = net["block_reward"] / full
@@ -2310,25 +2409,33 @@ class Rig:
                     self.miner.stop(); self._prepare_oc(); self.miner.start(); self.miner.started = time.time()
             dt_s = min(60, now - self.last_tick); self.last_tick = now
             if running and hr:
-                e2 = self._e(); f = self.chain.net.get("per_mhs_day")
+                e2 = self._e(); per_day = self._mewc_per_day(hr)[0]     # same estimate as the Earnings card (works without WhatToMine)
                 a = self.summary_acc; w = ((gpu or {}).get("power") or 0) + (e2.get("system_overhead_w") or 0)
-                a["mining_s"] += dt_s; mw = (hr / 1e6 * f if f else 0) * dt_s / 86400; a["mewc"] += mw
+                a["mining_s"] += dt_s; mw = (per_day or 0) * dt_s / 86400; a["mewc"] += mw
                 kw = w * dt_s / 3.6e6; a["kwh"] += kw; a["cost_cad"] += kw * on_now(e2)["rate"]; a["value_cad"] += mw * (self.chain.price.get("cad") or 0)
-                self.ledger.add_tick(dt_s, hr, hr / 1e6 * f if f else None, ((gpu or {}).get("power") or 0) + (e2.get("system_overhead_w") or 0),
-                                     on_now(e2)["rate"], self.chain.price.get("cad"))
+                self.ledger.add_tick(dt_s, hr, per_day, w, on_now(e2)["rate"], self.chain.price.get("cad"))
             if running:
                 self.persist["runtime_s"] += self.cfg.get("poll_seconds", 5)
                 if ms.get("accepted") is not None:
                     self.persist["accepted_session"] = ms["accepted"]; self.persist["rejected_session"] = ms.get("rejected") or 0
             self.snapshot["gpu"] = gpu
+            if getattr(self, "dag_pending", None) and now - self.dag_pending_t > 90:
+                if running and hr: LOG.add("info", "The DAG memory check looked tight before the start, but the miner is hashing: all good")
+                else:
+                    for idx, msg in self.dag_pending: self.notify("dag", "GPU %s doesn't have room for the MEWC DAG" % idx, msg, "high")
+                self.dag_pending = None
             if self.chain.net.get("height") and gpu:
-                self.dag = dag_report(self.chain.net["height"], gpu.get("list") or [], bool(running and hr),
+                # while the miner process runs, its cards hold the DAG (even if the hashrate blips to 0 or isn't read yet)
+                self.dag = dag_report(self.chain.net["height"], gpu.get("list") or [], set(self.gpu.selected()) if running else False,
                                       self.cfg["gpu"].get("vram_reserve_mb", 850))
                 w = (self.dag or {}).get("worst")
-                if w and running and hr and w["days_left"] <= 7 and self.dag_alerted != time.strftime("%Y-%m-%d"):
-                    self.dag_alerted = time.strftime("%Y-%m-%d")
-                    self.notify("dag", "GPU %s will run out of memory for the MEWC DAG in about %s days" % (w["index"], w["days_left"]),
-                                "the DAG grows about %d MB every %s days" % (self.dag["grow_mb_per_epoch"], self.dag["days_per_epoch"]))
+                # a heads-up (not an error: it is mining fine right now), at most once per DAG epoch, not every day
+                if w and running and hr and w.get("mining") and w["days_left"] <= 7 and self.dag_alerted != self.dag["epoch"]:
+                    self.dag_alerted = self.dag["epoch"]
+                    when = "at the next DAG growth" if w["days_left"] < 1 else "in about %s days" % w["days_left"]
+                    self.notify("dag_info", "GPU %s is mining fine, but may run short of memory for the MEWC DAG %s" % (w["index"], when),
+                                "%s MB free now; the DAG grows about %d MB every %s days. Closing programs that use the GPU gives it more room."
+                                % (w["free_mb"], self.dag["grow_mb_per_epoch"], self.dag["days_per_epoch"]))
             lh, lp = self._last_mining()
             econ = self._economics(hr if running else lh, (gpu or {}).get("power") if running else (lp or (gpu or {}).get("power")))
             econ["projected"] = not running
@@ -2433,6 +2540,7 @@ class Rig:
         try:
             with open(self.state_path, "w") as f: json.dump(self.persist, f)
         except Exception: pass
+        if self.chain.mined_txs is not None: self.ledger.sync_blocks(self.chain.mined_txs)
         self.ledger.save()
 
     def _daily_summary(self, force=False):
@@ -2516,6 +2624,7 @@ class Rig:
                 s.fx = {"CAD": 1.0, "USD": 0.72, "EUR": 0.66, "GBP": 0.57}
                 s.fx_info = {"source": "Bank of Canada (demo)", "date": str(boc_rate_day()), "rate_day": str(boc_rate_day()), "note": ""}
                 s.solo = {"blocks": 3, "mature": 5000.0, "immature": 2500.0, "last_block": time.time() - 86400 * 2, "t": time.time()}
+                s.mined_txs = [("demo%d" % i, time.time() - 86400 * d, 2500.0) for i, d in enumerate((0.1, 2, 2))]
                 s.coins = {"LTC": {"nethash": 3.3e15, "block_time": 150, "block_reward": 6.25}, "DOGE": {"nethash": 3.1e15, "block_time": 60, "block_reward": 10000},
                            "MEWC": {"nethash": 46.5e12, "block_time": 120, "block_reward": 2500}}
                 s.prices = {"LTC": 118.0, "DOGE": 0.22, "BTC": 79000.0}
@@ -2540,9 +2649,13 @@ class Ledger:
     COLS = ["date", "mining_hours", "avg_mhs", "mewc_estimated", "blocks_found", "mewc_found", "kwh", "power_cost_cad", "value_cad", "mewc_price_cad"]
 
     def __init__(self, path):
-        self.path, self.days = path, {}
+        self.path, self.days, self.blocks = path, {}, {}
         try: self.days = json.load(open(path))
         except Exception: pass
+        if not isinstance(self.days, dict): self.days = {}
+        self.blocks = self.days.pop("_blocks", None) or {}       # {txid: [date, amount]}: every block reward seen in the wallet
+        for r in self.days.values():                              # rows written by older versions
+            r.setdefault("blocks", 0); r.setdefault("mewc_found", 0.0)
 
     def _day(self):
         d = time.strftime("%Y-%m-%d")
@@ -2557,12 +2670,25 @@ class Ledger:
         r["mewc_est"] += mewc; r["kwh"] += kwh; r["cost_cad"] += kwh * (rate_cad or 0)
         if price_cad: r["value_cad"] += mewc * price_cad; r["price_cad"] = price_cad
 
-    def add_block(self, amount):
-        r = self._day(); r["blocks"] += 1; r["mewc_found"] += fnum(amount) or 0
+    def sync_blocks(self, txs):
+        """Record block rewards from the wallet on the day each block was mined. Blocks that were already in the wallet,
+        or that were found while the agent was off, are counted too; nothing is counted twice."""
+        changed = False
+        for txid, t, amount in txs:
+            if txid in self.blocks: continue
+            self.blocks[txid] = [time.strftime("%Y-%m-%d", time.localtime(t or time.time())), round(amount or 0, 8)]; changed = True
+        if not changed: return
+        per = {}
+        for d, amount in self.blocks.values():
+            c = per.setdefault(d, [0, 0.0]); c[0] += 1; c[1] += amount
+        for d, (n, amount) in per.items():
+            r = self.days.get(d) or self.days.setdefault(d, {"mining_s": 0, "mhs_s": 0.0, "mewc_est": 0.0, "blocks": 0, "mewc_found": 0.0,
+                                                             "kwh": 0.0, "cost_cad": 0.0, "value_cad": 0.0, "price_cad": None})
+            r["blocks"], r["mewc_found"] = n, round(amount, 8)
 
     def save(self):
         try:
-            tmp = self.path + ".tmp"; json.dump(self.days, open(tmp, "w")); os.replace(tmp, self.path)
+            tmp = self.path + ".tmp"; json.dump(dict(self.days, _blocks=self.blocks), open(tmp, "w")); os.replace(tmp, self.path)
         except OSError: pass
 
     def rows(self, per_cad=1.0, days=None):

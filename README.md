@@ -109,7 +109,27 @@ Steps:
 7. Tap **Start**. The dashboard shows the hashrate within a minute or two.
 8. Optional: run `install-autostart.ps1` once as Administrator (from the same folder) to start the agent at every log on with admin rights. It also allows port 8787 through the firewall for *Private* networks.
 
-**Linux:** download `meow-phone-agent-linux.zip`, unzip it, and run `python3 meowphone_agent.py`. Python 3.8+ is needed; no packages are required. Optional extras: `pip install paho-mqtt qrcode hidapi` (Home Assistant, QR codes, QUADRO USB). GPU tuning needs root.
+**Linux:** download `meow-phone-agent-linux.zip`, unzip it, and run the installer from that folder:
+
+```sh
+unzip meow-phone-agent-linux.zip && cd meow-phone-agent
+sudo ./install-linux.sh              # installs what's needed and starts the agent at every boot (as root, so GPU tuning works)
+```
+
+Other options: `sudo ./install-linux.sh --no-service` (set up only; start it yourself with `./run-agent.sh`), `./install-linux.sh --user` (no root: starts when you log in, without GPU tuning), `sudo ./install-linux.sh --uninstall`.
+
+| Distro family | Package manager | Start at boot |
+|---|---|---|
+| Ubuntu, Debian, Linux Mint, Pop!_OS, Zorin, elementary | apt | systemd |
+| Fedora, RHEL, Rocky, Alma, Nobara | dnf | systemd |
+| Arch, Manjaro, EndeavourOS, CachyOS | pacman | systemd |
+| openSUSE Leap / Tumbleweed | zypper | systemd |
+| Alpine, Gentoo, Artix | apk / (manual) | OpenRC |
+| Void, others | xbps / (manual) | cron `@reboot` |
+
+The installer needs nothing but Python 3.8+ (it installs it if missing). The optional modules (Home Assistant/MQTT, QR codes, QUADRO USB) go into a private `.venv` folder next to the agent, so the system Python isn't touched (newer Debian, Ubuntu, Fedora and Arch refuse system-wide `pip install`). If port 8787 is blocked by `ufw` or `firewalld`, it's opened to your home network only. You can still run `python3 meowphone_agent.py` directly without installing anything.
+
+On a desktop, idle and full-screen game detection work on X11 and on GNOME Wayland (Ubuntu, Fedora, Debian), including Steam/Proton games, and also when the agent runs as root from the service. Long game names in `block_processes` now match too (for Wine/Proton games, use the `.exe` name).
 
 ---
 

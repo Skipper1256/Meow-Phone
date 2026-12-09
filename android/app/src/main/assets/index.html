@@ -13,9 +13,11 @@
    PICTURE: the hashrate readout with its live trace, plus the cooling loop strip (coolant, flow, pump).
    COLOUR and TYPE: orange band and accents, warm neutral panels, red for stop and alarms; Archivo headings, Inter body.
    LAYOUT: phone first: status, big control, gauges, earnings, GPU, cooling, charts, logs; two columns above 900px. */
-:root{color-scheme:light dark;--bg:light-dark(#f6f1ed,#120d0a);--panel:light-dark(#fff,#1d1612);--ink:light-dark(#1f140d,#f2e9e3);--mute:light-dark(#6e5e54,#b09d91);
---line:light-dark(#e8ddd5,#352920);--band:#c2410c;--pine:light-dark(#c2410c,#fb923c);--hot:#dc2626;--ok:light-dark(#0a7d4f,#41d39a);--warn:light-dark(#b45309,#fbbf24)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--band:#c2410c;--hot:#dc2626;--bg:#f6f1ed;--panel:#fff;--ink:#1f140d;--mute:#6e5e54;--line:#e8ddd5;--pine:#c2410c;--ok:#0a7d4f;--warn:#b45309;--onpine:#fff;--logbg:#faf6f3}
+/* Plain variables and a media query, not the CSS lightdark switch function: that needs Chrome 123+, and older Android
+   WebViews (e.g. Android 13 without WebView updates) drop every colour that uses it, so the settings sheet was see-through. */
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#120d0a;--panel:#1d1612;--ink:#f2e9e3;--mute:#b09d91;--line:#352920;--pine:#fb923c;--ok:#41d39a;--warn:#fbbf24;--onpine:#2a1205;--logbg:#0f0b08}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#120d0a;--panel:#1d1612;--ink:#f2e9e3;--mute:#b09d91;--line:#352920;--pine:#fb923c;--ok:#41d39a;--warn:#fbbf24;--onpine:#2a1205;--logbg:#0f0b08}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3,.big,.btn{font-family:Archivo,system-ui,sans-serif}
@@ -85,7 +87,7 @@ h1,h2,h3,.big,.btn{font-family:Archivo,system-ui,sans-serif}
 .stats span{display:block;font-size:12px;color:var(--mute)}.stats b{font:700 17px Archivo,sans-serif}
 .ctl{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:8px}
 .btn{min-height:52px;border-radius:14px;border:0;font-weight:700;font-size:16px;cursor:pointer;padding:0 14px}
-.btn.go{background:var(--pine);color:light-dark(#fff,#2a1205)}.btn.stop{background:var(--hot);color:#fff}
+.btn.go{background:var(--pine);color:var(--onpine)}.btn.stop{background:var(--hot);color:#fff}
 .btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .btn.alt[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
 .btn:focus-visible,.ghost:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
@@ -93,7 +95,7 @@ h1,h2,h3,.big,.btn{font-family:Archivo,system-ui,sans-serif}
 .fig{position:relative;height:150px;margin-top:12px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
 .fig text{font:11px Inter,sans-serif;fill:var(--mute)}
 .tabs{display:flex;gap:6px}.tabs button{min-height:32px;min-width:44px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--mute);font:600 12px Inter,sans-serif;cursor:pointer}
-.tabs button[aria-pressed=true]{background:var(--pine);color:light-dark(#fff,#2a1205);border-color:transparent}
+.tabs button[aria-pressed=true]{background:var(--pine);color:var(--onpine);border-color:transparent}
 </style>
   <section class="card hero">
     <h2>Hashrate <small id="minerType"></small></h2>
@@ -160,13 +162,13 @@ h1,h2,h3,.big,.btn{font-family:Archivo,system-ui,sans-serif}
 .g.hot .bar i{background:var(--hot)}.g.hot b{color:var(--hot)}
 .prof{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .prof button{min-height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:0 12px;font:600 13px Inter,sans-serif;cursor:pointer}
-.prof button[aria-pressed=true]{background:var(--pine);color:light-dark(#fff,#2a1205);border-color:transparent}
+.prof button[aria-pressed=true]{background:var(--pine);color:var(--onpine);border-color:transparent}
 .gl{margin-top:12px;display:grid;gap:8px}.gl .gr{border:1px solid var(--line);border-radius:12px;padding:10px}
 .gl .gr header{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.gl .gr header b{font:700 15px Archivo,sans-serif}
 .gl .gr .m{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0;font-size:12px;color:var(--mute)}.gl .gr .m b{display:block;color:var(--ink);font:700 15px Archivo,sans-serif}
 .gl select{min-height:40px;font-size:14px}.dag-ok{color:var(--ok)}.dag-tight{color:var(--warn)}.dag-short{color:var(--hot)}
 .tbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}.tbl th{font-weight:600;color:var(--mute);text-align:right;padding:5px 4px;border-bottom:1px solid var(--line)}
-.tbl td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}@media(max-width:520px){#ledgerTbl .wide{display:none}}.tbl th:first-child,.tbl td:first-child{text-align:left}
 .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.btnrow button,.sbtn{min-height:44px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:0 14px;font:600 14px Inter,sans-serif;cursor:pointer}
 .sbtn.warnb{border-color:var(--hot);color:var(--hot)}
 </style>
@@ -217,7 +219,7 @@ h1,h2,h3,.big,.btn{font-family:Archivo,system-ui,sans-serif}
   </section>
 
 <style>
-.logbox{background:light-dark(#faf6f3,#0f0b08);border:1px solid var(--line);border-radius:12px;padding:10px;max-height:260px;overflow:auto;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.logbox{background:var(--logbg);border:1px solid var(--line);border-radius:12px;padding:10px;max-height:260px;overflow:auto;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .ev{font-size:13px}.ev p{margin:0;padding:5px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}.ev time{color:var(--mute);flex:none}
 .ev .warn{color:var(--warn)}.ev .error{color:var(--hot)}
 details summary{cursor:pointer;min-height:36px;font-weight:600}
@@ -254,7 +256,7 @@ details summary{cursor:pointer;min-height:36px;font-weight:600}
 @media(max-width:560px){.tune .find{grid-template-columns:minmax(0,1fr)}}
 .tuneset{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
 .tuneset header{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
-.tag{display:inline-block;border-radius:99px;padding:1px 8px;font-size:12px;font-weight:600;background:var(--pine);color:light-dark(#fff,#2a1205);margin-left:4px}
+.tag{display:inline-block;border-radius:99px;padding:1px 8px;font-size:12px;font-weight:600;background:var(--pine);color:var(--onpine);margin-left:4px}
 .tag.alt{background:transparent;border:1px solid var(--line);color:var(--mute)}
 .ocg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:8px 0}
 @media(max-width:560px){.ocg{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -262,7 +264,7 @@ details summary{cursor:pointer;min-height:36px;font-weight:600}
 .ocg .skip b{color:var(--mute);text-decoration:line-through}
 pre.cfg{margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font:13px ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .cbtns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.cbtns button{min-height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:0 12px;font:600 13px Inter,sans-serif;cursor:pointer}
-.cbtns button.go{background:var(--pine);border-color:transparent;color:light-dark(#fff,#2a1205)}
+.cbtns button.go{background:var(--pine);border-color:transparent;color:var(--onpine)}
 </style>
 <main class="wrap tune" id="tunePage" hidden>
   <section class="card span2">
@@ -299,7 +301,7 @@ textarea{min-height:70px;font-size:14px}
 .sticky{position:sticky;bottom:-60px;background:var(--panel);padding:12px 0;display:flex;gap:8px}
 .mute{color:var(--mute);font-size:13px}
 .pcard{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}.pcard small{display:block;font-size:12px;margin-top:3px;line-height:1.35}.pcard label{align-self:start}
-.stabs{display:flex;gap:6px;margin:16px 0 4px;position:sticky;top:-18px;background:var(--panel);padding:8px 0;z-index:2}.stabs button{flex:1;min-height:42px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}.stabs button[aria-selected=true]{background:var(--pine);border-color:transparent;color:light-dark(#fff,#2a1205)}
+.stabs{display:flex;gap:6px;margin:16px 0 4px;position:sticky;top:-18px;background:var(--panel);padding:8px 0;z-index:2}.stabs button{flex:1;min-height:42px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}.stabs button[aria-selected=true]{background:var(--pine);border-color:transparent;color:var(--onpine)}
 .evs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));column-gap:10px}.evs .chk{min-height:34px;font-size:14px}
 </style>
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-label="Settings">
@@ -485,7 +487,7 @@ function render(){
   $("ocNotes").innerHTML=(S.oc_notes||[]).map(x=>`<p class="note ${x.level==="warn"?"ocwarn":""}">${esc(x.text)}</p>`).join("");
   const dg=S.dag;
   $("dagNote").innerHTML=dg&&dg.gpus&&dg.gpus.length?`MEWC DAG (epoch ${dg.epoch}): needs about ${n(dg.need_mb,0)} MB of memory and grows ${n(dg.grow_mb_per_epoch,0)} MB every ${n(dg.days_per_epoch,1)} days. `
-    +dg.gpus.map(c=>`<span class="dag-${c.status}">GPU ${c.index}: ${c.status==="short"?`${n(c.short_mb,0)} MB short, close programs using the GPU`:`${c.status==="tight"?"fits, but only just":"fits"}, about ${n(c.days_left,0)} days left`}</span>`).join(" · "):"";
+    +dg.gpus.map(c=>`<span class="dag-${c.status}">GPU ${c.index}: ${c.status==="short"?`${n(c.short_mb,0)} MB short, close programs using the GPU`:c.mining?(c.status==="tight"?(c.days_left<1?"mining fine; may run short at the next DAG growth":`mining fine; the DAG may outgrow it in about ${n(c.days_left,0)} days`):`mining fine, room for about ${n(c.days_left,0)} more days`):`${c.status==="tight"?"fits, but only just":"fits"}, about ${n(c.days_left,0)} days left`}</span>`).join(" · "):"";
   // cooling
   $("coolSrc").textContent=S.cooling_source&&S.cooling_source!=="off"?"from "+S.cooling_source:"";
   const cl=lim.coolant_temp_max||45;
@@ -558,10 +560,10 @@ async function poll(){if(busy||document.hidden)return;if(IN_APP&&!BASE){connErr(
   catch(e){connErr(e)}finally{busy=false}}
 function renderLedger(){const L=LEDGER;if(!L)return;$("ledgerCur").textContent=L.currency;
   const days=(L.days||[]).slice(-7).reverse(),mo=(L.months||[]).slice(-1)[0],M=v=>fmtMoney(v);
-  $("ledgerTbl").innerHTML=`<tr><th>Day</th><th>Hours</th><th>MEWC</th><th>Blocks</th><th>Value</th><th>Power</th><th>Net</th></tr>`
-    +days.map(d=>`<tr><td>${esc(d.date.slice(5))}</td><td>${n(d.mining_hours,1)}</td><td>${n(d.mewc_estimated,0)}</td><td>${d.blocks_found?`${d.blocks_found} (+${n(d.mewc_found,0)})`:"–"}</td><td>${M(d.value)}</td><td>${M(d.power_cost)}</td><td class="${d.net>=0?"pos":"neg"}">${M(d.net)}</td></tr>`).join("")
-    +(mo?`<tr><td><b>${esc(mo.month)}</b></td><td><b>${n(mo.mining_hours,0)}</b></td><td><b>${n(mo.mewc_estimated,0)}</b></td><td><b>${mo.blocks_found||"–"}</b></td><td><b>${M(mo.value)}</b></td><td><b>${M(mo.power_cost)}</b></td><td class="${mo.net>=0?"pos":"neg"}"><b>${M(mo.net)}</b></td></tr>`:"")
-    +(!days.length?`<tr><td colspan="7" class="mute">Nothing logged yet: rows appear once the rig has mined.</td></tr>`:"")}
+  $("ledgerTbl").innerHTML=`<tr><th>Day</th><th>Hours</th><th>MEWC est.</th><th>Blocks (MEWC)</th><th class="wide">Value</th><th class="wide">Power</th><th>Net</th></tr>`
+    +days.map(d=>`<tr><td>${esc(d.date.slice(5))}</td><td>${n(d.mining_hours,1)}</td><td>${n(d.mewc_estimated,0)}</td><td>${d.blocks_found?`${d.blocks_found} (+${n(d.mewc_found,0)})`:"–"}</td><td class="wide">${M(d.value)}</td><td class="wide">${M(d.power_cost)}</td><td class="${d.net>=0?"pos":"neg"}">${M(d.net)}</td></tr>`).join("")
+    +(mo?`<tr><td><b>${esc(mo.month)}</b></td><td><b>${n(mo.mining_hours,0)}</b></td><td><b>${n(mo.mewc_estimated,0)}</b></td><td><b>${mo.blocks_found?`${mo.blocks_found} (+${n(mo.mewc_found,0)})`:"–"}</b></td><td class="wide"><b>${M(mo.value)}</b></td><td class="wide"><b>${M(mo.power_cost)}</b></td><td class="${mo.net>=0?"pos":"neg"}"><b>${M(mo.net)}</b></td></tr>`:"")
+    +(!days.length?`<tr><td colspan="7" class="mute" style="text-align:left">Nothing logged yet: rows appear once the rig has mined.</td></tr>`:"")}
 async function pollSlow(){if(document.hidden||!S)return;
   if(Date.now()-lastLedger>60000||!LEDGER){lastLedger=Date.now();try{LEDGER=await api("/api/earnings?days=60");renderLedger()}catch(e){}}
   if(RIGS.length>1)pollRigs();
