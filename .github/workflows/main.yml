@@ -4,6 +4,7 @@ name: Build Meow Phone (beta)
 on:
   push:
     branches: [main]
+    paths-ignore: ['update.zip']    # apply-update.yml unpacks it first, then starts this build itself
   workflow_dispatch:
 
 permissions:
@@ -158,6 +159,7 @@ jobs:
           echo -n "${{ github.run_number }}" > "$D/build.txt"
           echo -n "${{ github.repository }}" > "$D/repo.txt"
           mkdir -p out/meow-phone-agent && cp -r "$D/meowphone_agent.py" "$D/ui" "$D/config.example.json" "$D/build.txt" "$D/repo.txt" out/meow-phone-agent/
+          [ -f "$D/linux/install-linux.sh" ] && cp "$D/linux/install-linux.sh" out/meow-phone-agent/ && chmod +x out/meow-phone-agent/install-linux.sh
           cp "$D/windows/install-autostart.ps1" .
           (cd out && zip -qr ../meow-phone-agent-linux.zip meow-phone-agent)
           [ -d "$ROOT/collector" ] && cp "$ROOT/collector/meowphone_collector.py" . || true
@@ -200,7 +202,7 @@ jobs:
             |---|---|
             | `MeowPhone.apk` | The phone app (Android 8+). Install it, then scan the QR code the agent shows. |
             | `meow-phone-agent.exe` | The agent for the Windows mining PC. Run it as Administrator if you want GPU tuning. |
-            | `meow-phone-agent-linux.zip` | The agent for Linux (`python3 meowphone_agent.py`). Optional extras: `pip install paho-mqtt qrcode hidapi`. |
+            | `meow-phone-agent-linux.zip` | The agent for Linux (Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Manjaro, openSUSE and more). Unzip, then `sudo ./install-linux.sh`. |
             | `install-autostart.ps1` | Optional: starts the agent at log on (run once as Administrator, next to the exe). |
             | `nightscreen.zip` | Optional: turns the screens off when you leave so the rig can mine only then. Its installer offers to download NirSoft ControlMyMonitor. |
             | `nightscreen-no-download.zip` | The same, with an installer that never downloads anything. |

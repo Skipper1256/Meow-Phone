@@ -1,0 +1,44 @@
+name: Apply update.zip
+
+# Upload a file called update.zip to the top of the repo (Add file > Upload files). This unpacks it over the
+# project's folders, deletes the zip, commits the changed files (so every change shows on GitHub), and starts a build.
+# It can't change files in .github/workflows (GitHub doesn't let workflows do that): upload those yourself.
+on:
+  push:
+    branches: [main]
+    paths: ['update.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack update.zip into the repo
+        run: |
+          set -e
+          [ -f update.zip ] || { echo "No update.zip in the repo: nothing to do"; exit 0; }
+          rm -rf /tmp/u && mkdir /tmp/u && unzip -q update.zip -d /tmp/u
+          # files at the top of the zip, or inside one folder: both work
+          SRC=/tmp/u; n=$(ls -A /tmp/u | wc -l); [ "$n" = 1 ] && [ -d "/tmp/u/$(ls -A /tmp/u)" ] && [ ! -d /tmp/u/agent ] && SRC="/tmp/u/$(ls -A /tmp/u)"
+          rm -rf "$SRC/.github" "$SRC/.git"
+          find "$SRC" -name '__pycache__' -prune -exec rm -rf {} +
+          (cd "$SRC" && find . -type f | sed 's|^\./||' | sort) > /tmp/files.txt
+          echo "Files in the update:"; cat /tmp/files.txt
+          cp -a "$SRC"/. .
+          [ -f agent/linux/install-linux.sh ] && chmod +x agent/linux/install-linux.sh
+          git rm -q update.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing changed"; exit 0; fi
+          git commit -m "Apply update.zip: $(wc -l < /tmp/files.txt) file(s)"
+          git push
+      - name: Start a build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run main.yml --ref main
